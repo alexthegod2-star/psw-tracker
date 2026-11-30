@@ -106,13 +106,26 @@ function splitMoneyText(pages){
       out.push({...it,str:m[1].trim(),w:aw},{...it,str:m[3],x:lx,w:Math.max(1,it.x+it.w-lx)}); n++;
     });
     if(out.length===L.items.length&&!L.items.some(i=>i.str.trim()==="$")) return;
-    L.items=out.sort((a,b)=>a.x-b.x);
-    const amts=L.items.filter(i=>MONEY.test(i.str.trim()));
-    L.amounts=amts; L.amount=amts.length?amts[amts.length-1]:null;
-    const words=L.items.filter(i=>i.str.trim()&&i.str.trim()!=="$"&&!amts.includes(i));
-    L.labelX=words.length?Math.min(...words.map(w=>w.x)):null;
-    L.labelRight=words.length?Math.max(...words.map(w=>w.x+w.w)):null;
-    L.label=words.map(w=>w.str).join(" ").replace(/\s+/g," ").trim();
+    L.items=out.sort((a,b)=>a.x-b.x); relabel(L);
+  }));
+  return n;
+}
+function relabel(L){
+  const amts=L.items.filter(i=>MONEY.test(i.str.trim()));
+  L.amounts=amts; L.amount=amts.length?amts[amts.length-1]:null;
+  const words=L.items.filter(i=>i.str.trim()&&i.str.trim()!=="$"&&!amts.includes(i));
+  L.labelX=words.length?Math.min(...words.map(w=>w.x)):null;
+  L.labelRight=words.length?Math.max(...words.map(w=>w.x+w.w)):null;
+  L.label=words.map(w=>w.str).join(" ").replace(/\s+/g," ").trim();
+}
+/* some quotes print whole dollars ("$700", "$125") and call the total "Policy Total": read "$700" as an amount
+   (and write the fee and new total the same way), and read "Policy/Quote Total" as the Total line */
+function wholeDollars(pages){
+  let n=0;
+  pages.forEach(P=>P.lines.forEach(L=>{
+    let hit=false;
+    L.items.forEach(it=>{ if(/^\s*\$\s*\d{1,3}(,\d{3})*\s*$|^\s*\$\s*\d+\s*$/.test(it.str)){ it.str=it.str.trim()+".00"; it.whole=true; hit=true; n++; } });
+    if(hit){ relabel(L); L.label=L.label.replace(/^(policy|quote|proposal|premium)\s+(total\b)/i,"$2"); }
   }));
   return n;
 }
@@ -481,6 +494,8 @@ function appendRaw(pdfDoc,pageIndex,src){
 function fontAt(texts,x,y,tolX){
   let best=null,bd=1e9;
   for(const t of texts){ if(!t.fontRef||Math.abs(t.y-y)>1.5) continue; const d=Math.abs(t.x-x); if(d<bd&&d<=(tolX??4)){bd=d;best=t;} }
+  /* the text may start a little to its left, with padding spaces drawn first (HCC's "     $825") */
+  if(!best) for(const t of texts){ if(!t.fontRef||Math.abs(t.y-y)>1.5||t.x>=x||x-t.x>20) continue; if(!best||t.x>best.x) best=t; }
   return best;
 }
 
@@ -731,7 +746,7 @@ function addFeeAt(pdfDoc,loc,fee,label,fReg,fBold,serif){
       });
       prev=L.y;
     } }
-  const isOld=(x,y)=>(Math.abs(y-T.y)<1.5&&cols.some(c=>inAmt(c.tot,x)))||extra.some(e=>Math.abs(y-e.a.y)<1.5&&inAmt(e.a,x));
+  const isOld=(x,y)=>(Math.abs(y-T.y)<1.5&&cols.some((c,i)=>inAmt(c.tot,x)||(totAmtT[i]&&Math.abs(totAmtT[i].x-x)<0.5)))||extra.some(e=>Math.abs(y-e.a.y)<1.5&&(inAmt(e.a,x)||(e.t&&Math.abs(e.t.x-x)<0.5)));
   let newY, totY=T.y, shift=0, ok=true, moved=()=>false;
   /* room below the fee rows: tighten them (to the closest row spacing in the list) so the new line fits above the Total */
   const tighten=()=>{
@@ -797,12 +812,13 @@ function addFeeAt(pdfDoc,loc,fee,label,fReg,fBold,serif){
   const draw=()=>{
     const page=pdfDoc.getPage(pi);
     /* write the $ only where the quote does: a quote with its $ in a column of its own prints bare amounts ("9.93", "5,840.99") */
-    const money=(v,like)=>!like||/^\s*\$/.test(like.str)?fmt(v):fmt(v).replace(/^\$/,"");
+    const money=(v,like)=>{ let s=!like||/^\s*\$/.test(like.str)?fmt(v):fmt(v).replace(/^\$/,""); if(like&&like.whole&&Math.round(v*100)%100===0) s=s.replace(/\.00$/,""); return s; };
     const feeStr=money(fee,last.amounts[0]);
-    const lw=mixedWidth(fLbl,fReg,label,lSize);
+    const lFb=isBold(lblT)?fBold:fReg, lbl=/:\s*$/.test(last.label)&&!/:\s*$/.test(label)?label+":":label; // "Policy Fee:" → "PSW Agency Fee:"
+    const lw=mixedWidth(fLbl,lFb,lbl,lSize);
     const lx=rightAligned?(last.labelRight-lw):last.labelX;
-    INK=inkOf(lblT); drawMixed(page,fLbl,fReg,label,lx,newY,lSize);
-    INK=inkOf(feeAmtT); cols.forEach(c=>{ drawMixed(page,fFee,fbAmt,feeStr,place(c,mixedWidth(fFee,fbAmt,feeStr,c.feeSize),false),newY,c.feeSize); });
+    INK=inkOf(lblT); drawMixed(page,fLbl,lFb,lbl,lx,newY,lSize);
+    INK=inkOf(feeAmtT); cols.forEach(c=>{ const fb=fbFor(feeAmtT); drawMixed(page,fFee,fb,feeStr,place(c,mixedWidth(fFee,fb,feeStr,c.feeSize),false),newY,c.feeSize); });
     cols.forEach((c,i)=>{ const s=money(c.neu,c.tot), f=fTot[i]||fFee, sz=c.tot.size, fb=fbFor(totAmtT[i]); INK=inkOf(totAmtT[i]); drawMixed(page,f,fb,s,place(c,mixedWidth(f,fb,s,sz),true),totY,sz); });
     extra.forEach(e=>{ const s=money(e.neu,e.a), f=e.f||fTot[0]||fFee, sz=e.a.size, fb=fbFor(e.t), w=mixedWidth(f,fb,s,sz); INK=inkOf(e.t);
       const x=e.c.align==="left"?e.a.x:e.c.align==="center"?e.a.x+e.a.w/2-w/2:e.a.x+e.a.w-w;
@@ -868,6 +884,7 @@ async function add(srcBytes,fee,label,opts){
   const {pages,usedOcr}=await readLines(srcBytes,opts.ocr,pdfDoc);
   let locs=locateAll(pages), ai=null;
   if(!locs.length && splitMoneyText(pages)) locs=locateAll(pages);
+  if(!locs.length && wholeDollars(pages)) locs=locateAll(pages);
   if(!locs.length && opts.ask){ if(opts.onAi) opts.onAi(); ai=await aiLocate(pages,opts.ask); locs=ai.locs; }
   if(!locs.length) throw new Error("Couldn't find the premium totals in this PDF (a column of fees and taxes followed by a Total line).");
   if(locs.some(L=>L.chain.some(f=>f.label.toLowerCase()===label.toLowerCase()))) throw new Error("This quote already has a \""+label+"\" line. Start from the original carrier PDF.");
