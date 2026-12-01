@@ -3854,7 +3854,7 @@ function invPickShow(){invList[invCur]=invRead();$('invSel').innerHTML=invList.m
   $('invSel').hidden=true;$('invSaved').innerHTML=invList.map((o,i)=>`<li data-i="${i}"${i===invCur?' class="cur"':''}><span class="fnb"><span class="nm">${esc(o.invNo?'Invoice #'+o.invNo:'Invoice '+(i+1))}</span><span class="fdt small">${esc([o.invDate,o.invAmt,o.invPaid||'Unpaid'].filter(Boolean).join(' · '))}</span></span>${i===invCur?'<b class="chip">Editing</b>':`<button type="button" class="pri" data-ied="${i}">Edit</button>`}<button type="button" data-ipr="${i}">Print</button></li>`).join('');$('invDel').hidden=invList.length<2&&!Object.keys(invList[0]).length}
 $('invSaved').addEventListener('click',e=>{const b=e.target.closest('[data-ied],[data-ipr]');if(!b)return;const i=+(b.dataset.ied??b.dataset.ipr);if(i!==invCur){$('invSel').value=i;$('invSel').onchange()}if(b.dataset.ipr!=null)$('ppInvPrint').onclick()});
 $('invSel').onchange=()=>{invList[invCur]=invRead();invCur=+$('invSel').value;invWrite(invList[invCur]);invPickShow()};
-$('invNew').onclick=()=>{invList[invCur]=invRead();invList.push({invDate:fmtDate(todayISO()),invPaid:'Unpaid'});invCur=invList.length-1;invWrite(invList[invCur]);invPickShow();$('ppInvNo').focus()};
+$('invNew').onclick=()=>{invList[invCur]=invRead();invList.push({invDate:fmtDate(todayISO()),invPaid:'Unpaid'});invCur=invList.length-1;invWrite(invList[invCur]);invFillNo();invPickShow();$('ppInvNo').focus()};
 $('invDel').onclick=async()=>{const o=invRead();if(!await sure(`Delete ${invLabel(o,invCur)}? It's removed when you save the policy.`))return;
   invList.splice(invCur,1);if(!invList.length)invList=[{}];invCur=Math.max(0,Math.min(invCur,invList.length-1));invWrite(invList[invCur]);invPickShow()};
 $('ppInv').addEventListener('change',()=>{const o=$('invSel').options[invCur];if(o)o.textContent=invLabel(invRead(),invCur)});
@@ -3865,7 +3865,15 @@ const PSW_PAY='Pacific Southwest Insurance Services',isPswPay=v=>!v.trim()||/pac
 function invPayShow(){const psw=isPswPay($('ppInvPayTo').value);$('ppInvPayHow').hidden=$('ppInvPayHowL').hidden=psw;
   $('ppInvPayNote').textContent=psw?'The invoice shows Zelle or a check by email to info@pswinsurance.com, a check by mail to the office, and pay by phone at (818)701-1033.':''}
 $('ppInvPayTo').addEventListener('input',invPayShow);
-$('ppInvOpen').onclick=()=>{$('payToList').innerHTML=[...new Set([PSW_PAY,$('ppCompany').value.trim(),$('ppCarrier').value.trim()].filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');invPayShow();$('invTitleH').textContent='Invoice'+($('ppNumber').value.trim()?' · Policy '+$('ppNumber').value.trim():'');ppTotal();invPickShow();$('invDlg').classList.add('on');$('ppInvNo').focus()};
+// default invoice # : first two letters of the company (or last name) + MMDDYY of the invoice date + A, B, C… so it's unique for this client
+function invDefNo(){const nm=($('clCompany').value.trim()||$('clLast').value.trim()).replace(/[^A-Za-z]/g,'').slice(0,2).toUpperCase();
+  const d=$('ppInvDate').value.trim()||fmtDate(todayISO()),m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);if(!m)return '';
+  const base=nm+m[1].padStart(2,'0')+m[2].padStart(2,'0')+m[3].slice(-2),used=new Set();
+  invList.forEach((o,i)=>{if(i!==invCur&&o.invNo)used.add(o.invNo.toUpperCase())});
+  [...$('polRows').rows].forEach(tr=>{if(tr===polTr)return;let x={};try{x=JSON.parse(tr.querySelector('[data-p=extra]').value||'{}')}catch(_){}[x,...(Array.isArray(x.invMore)?x.invMore:[])].forEach(o=>{if(o.invNo)used.add(String(o.invNo).toUpperCase())})});
+  for(let c=65;c<91;c++){const n=base+String.fromCharCode(c);if(!used.has(n))return n}return base}
+function invFillNo(){if(!$('ppInvNo').value.trim()){if(!$('ppInvDate').value.trim())$('ppInvDate').value=fmtDate(todayISO());$('ppInvNo').value=invDefNo()}}
+$('ppInvOpen').onclick=()=>{invFillNo();$('payToList').innerHTML=[...new Set([PSW_PAY,$('ppCompany').value.trim(),$('ppCarrier').value.trim()].filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');invPayShow();$('invTitleH').textContent='Invoice'+($('ppNumber').value.trim()?' · Policy '+$('ppNumber').value.trim():'');ppTotal();invPickShow();$('invDlg').classList.add('on');$('ppInvNo').focus()};
 $('invClose').onclick=closeInv;$('invSave').onclick=()=>{$('ppSaveStay').onclick();invPickShow();toast('Invoice saved')};$('invDlg').addEventListener('mousedown',e=>{if(e.target===$('invDlg'))closeInv()});
 $('ppInvPrint').onclick=()=>{const g=id=>$(id).value.trim(),h=esc,name=[g('clFirst'),g('clLast')].filter(Boolean).join(' '),co=g('clCompany');
   if(!g('ppInvDate'))$('ppInvDate').value=fmtDate(todayISO());
