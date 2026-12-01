@@ -3867,8 +3867,8 @@ $('ppInvOpen').onclick=()=>{$('payToList').innerHTML=[...new Set([PSW_PAY,$('ppC
 $('invClose').onclick=closeInv;$('invDlg').addEventListener('mousedown',e=>{if(e.target===$('invDlg'))closeInv()});
 $('ppInvPrint').onclick=()=>{const g=id=>$(id).value.trim(),h=esc,name=[g('clFirst'),g('clLast')].filter(Boolean).join(' '),co=g('clCompany');
   if(!g('ppInvDate'))$('ppInvDate').value=fmtDate(todayISO());
-  const fees=[['Premium',$('ppPremium').value],...[...$('ppFees').querySelectorAll('[data-f]')].map(el=>[el.id==='ppOther1'?($('ppOther1L').value.trim()||'Other'):el.id==='ppOther2'?($('ppOther2L').value.trim()||'Other'):$('ppFees').querySelector(`label[for=${el.id}]`).textContent,el.value])].filter(([,v])=>v.trim()).map(([l,v])=>{const n=bNum(v);return [l,n!=null?bMoney(n):v]});
-  const amt=g('ppInvAmt')||g('ppTotal')||(fees[0]||[])[1]||'',paid=g('ppInvPaidAmt'),rows=fees.map(([l,v])=>`<tr><td>${h(l)}</td><td class="r">${h(v)}</td></tr>`).join('');
+  const fees=[['Premium',$('ppPremium').value],...[...$('ppFees').querySelectorAll('[data-f]')].filter(el=>!['policyFee','gaFee','tax','stamping'].includes(el.dataset.f)).map(el=>[el.id==='ppOther1'?($('ppOther1L').value.trim()||'Other'):el.id==='ppOther2'?($('ppOther2L').value.trim()||'Other'):$('ppFees').querySelector(`label[for=${el.id}]`).textContent,el.value])].filter(([,v])=>v.trim()).map(([l,v])=>{const n=bNum(v);return [l,n!=null?bMoney(n):v]});
+  const amt=g('ppInvAmt')||g('ppTotal')||(fees[0]||[])[1]||'',paid=g('ppInvPaidAmt'),rows=fees.filter(([l])=>l!=='Premium').map(([l,v])=>`<tr><td>${h(l)}</td><td class="r">${h(v)}</td></tr>`).join('');
   const payTo=g('ppInvPayTo')||PSW_PAY,psw=isPswPay(payTo),isPaid=g('ppInvPaid')==='Paid',ref=[g('ppInvNo')&&'Invoice '+g('ppInvNo'),g('ppNumber')&&'Policy '+g('ppNumber')].filter(Boolean).join(', ');
   const how=psw?`<div class="opts"><div class="opt"><div class="ol">Zelle</div><div class="ov">info@pswinsurance.com</div><div class="on">Send to our email in your bank’s Zelle${ref?'. Memo: '+h(ref):''}</div></div>
     <div class="opt"><div class="ol">Check by email</div><div class="ov">info@pswinsurance.com</div><div class="on">Email us a copy of your check, payable to Pacific Southwest Insurance Services, and we’ll process it electronically${ref?'. Memo: '+h(ref):''}</div></div>
@@ -3896,7 +3896,7 @@ table.l{width:100%;border-collapse:collapse;margin-top:28px}table.l th{text-alig
 ${meta?`<div class="meta">${meta}</div>`:''}
 <div class="two"><div><h3>Bill to</h3><div>${[co&&'<b>'+h(co)+'</b>',name&&h(name),...g('clAddress').split(/\n/).filter(Boolean).map(h),h([g('clCity'),[g('clState'),g('clZip')].filter(Boolean).join(' ')].filter(Boolean).join(', '))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div>
 <div><h3>Policy</h3><div>${[[g('ppLine'),g('ppCompany')||g('ppCarrier')].filter(Boolean).map(h).join(' · '),g('ppNumber')&&'Policy # '+h(g('ppNumber')),(g('ppEff')||g('ppExp'))&&'Term '+h(g('ppEff'))+' to '+h(g('ppExp'))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div></div>
-<table class="l"><tr><th>Description</th><th class="r">Amount</th></tr>${rows}</table>
+${rows?`<table class="l"><tr><th>Description</th><th class="r">Amount</th></tr>${rows}</table>`:''}
 <div class="due"><div><span>Amount due</span><b>${h(amt)}</b></div></div>
 ${isPaid?`<div class="paidl">Paid${g('ppInvPaidDate')?' '+h(g('ppInvPaidDate')):''}${g('ppInvMethod')?' by '+h(g('ppInvMethod')):''}</div>`:paid?`<div class="paidl">Paid so far: ${h(paid)}</div>`:''}
 ${isPaid?'':`<div class="pay"><h3>How to pay</h3>${how}</div>`}
