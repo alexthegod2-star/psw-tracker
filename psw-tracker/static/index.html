@@ -3896,8 +3896,7 @@ $('ppInvPrint').onclick=()=>{const g=id=>$(id).value.trim(),h=esc,name=[g('clFir
 .meta{display:flex;gap:28px;margin:28px 0 0;padding:14px 18px;background:#f3f5fb;border-radius:10px}.ml{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b7280}.mv{font-weight:600}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:26px}h3{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;font-weight:600}
 table.l{width:100%;border-collapse:collapse;margin-top:28px}table.l th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b7280;font-weight:600;padding:0 0 8px;border-bottom:2px solid #1d2a6e}table.l th.r{text-align:right}table.l td{padding:10px 0;border-bottom:1px solid #e5e7eb}.r{text-align:right}
-.due{display:flex;justify-content:flex-end;margin-top:18px}.due div{background:#1d2a6e;color:#fff;border-radius:10px;padding:14px 22px;min-width:260px;display:flex;justify-content:space-between;align-items:baseline;gap:24px}.due span{font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.8}.due b{font-size:24px}
-.desc{margin:10px 0 0 auto;max-width:420px;text-align:right;font-size:13px;color:#374151;white-space:normal}
+.due{display:flex;justify-content:flex-end;align-items:stretch;gap:16px;margin-top:18px}.due .amt{background:#1d2a6e;color:#fff;border-radius:10px;padding:14px 22px;min-width:260px;display:flex;justify-content:space-between;align-items:center;gap:24px}.dbox{flex:1;border:1px solid #e5e7eb;border-radius:10px;padding:12px 16px}.dbox h3{margin-bottom:4px}.dbox div{font-size:13px;color:#374151}.due span{font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.8}.due b{font-size:24px}
 .paidl{text-align:right;margin-top:8px;color:#166534;font-weight:600}
 .pay{margin-top:30px}.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}.opt{border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px}.opt.wide{grid-column:1/-1}.ol{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#3b5bdb;font-weight:700}.ov{font-weight:600;font-size:15px;margin-top:2px}.on{font-size:12px;color:#6b7280;margin-top:4px}
 .ft{margin-top:36px;padding-top:14px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;font-size:12px;color:#6b7280}
@@ -3908,8 +3907,7 @@ ${meta?`<div class="meta">${meta}</div>`:''}
 <div class="two"><div><h3>Bill to</h3><div>${[co&&'<b>'+h(co)+'</b>',name&&h(name),...g('clAddress').split(/\n/).filter(Boolean).map(h),h([g('clCity'),[g('clState'),g('clZip')].filter(Boolean).join(' ')].filter(Boolean).join(', '))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div>
 <div><h3>Policy</h3><div>${[[g('ppLine'),g('ppCompany')||g('ppCarrier')].filter(Boolean).map(h).join(' · '),g('ppNumber')&&'Policy # '+h(g('ppNumber')),(g('ppEff')||g('ppExp'))&&'Term '+h(g('ppEff'))+' to '+h(g('ppExp'))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div></div>
 ${rows?`<table class="l"><tr><th>Description</th><th class="r">Amount</th></tr>${rows}</table>`:''}
-<div class="due"><div><span>Amount due</span><b>${h(amt)}</b></div></div>
-${g('ppInvDesc')?`<div class="desc">${h(g('ppInvDesc')).replace(/\n/g,'<br>')}</div>`:''}
+<div class="due">${g('ppInvDesc')?`<div class="dbox"><h3>Description</h3><div>${h(g('ppInvDesc')).replace(/\n/g,'<br>')}</div></div>`:''}<div class="amt"><span>Amount due</span><b>${h(amt)}</b></div></div>
 ${isPaid?`<div class="paidl">Paid${g('ppInvPaidDate')?' '+h(g('ppInvPaidDate')):''}${g('ppInvMethod')?' by '+h(g('ppInvMethod')):''}</div>`:paid?`<div class="paidl">Paid so far: ${h(paid)}</div>`:''}
 ${isPaid?'':`<div class="pay"><h3>How to pay</h3>${how}</div>`}
 <div class="ft"><span>Thank you for your business.</span><span>Questions? (818)701-1033</span></div></div>
