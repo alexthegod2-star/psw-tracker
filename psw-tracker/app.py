@@ -1903,7 +1903,7 @@ def text_table(c):
               "phone TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', ext_id TEXT NOT NULL DEFAULT '')")
     c.execute("CREATE INDEX IF NOT EXISTS text_log_phone ON text_log(phone, at)")
     have = {r[1] for r in c.execute("PRAGMA table_info(text_log)")}
-    for col, kind in (("by_user", "TEXT NOT NULL DEFAULT ''"), ("to_user", "TEXT NOT NULL DEFAULT ''"), ("to_name", "TEXT NOT NULL DEFAULT ''"), ("reply_to", "INTEGER")):
+    for col, kind in (("by_user", "TEXT NOT NULL DEFAULT ''"), ("to_user", "TEXT NOT NULL DEFAULT ''"), ("to_name", "TEXT NOT NULL DEFAULT ''"), ("reply_to", "INTEGER"), ("media", "TEXT NOT NULL DEFAULT ''")):
         if col not in have:  # who sent a text, and for a reply: whose text it answers
             c.execute(f"ALTER TABLE text_log ADD COLUMN {col} {kind}")
 
@@ -1940,7 +1940,7 @@ def text_history(request: Request, phones: str = ""):
         return {"items": []}
     with db() as c:
         text_table(c)
-        rows = c.execute(f"SELECT at,dir,phone,text,by_name FROM text_log WHERE phone IN ({','.join('?' * len(ps))}) ORDER BY at DESC LIMIT 300", ps).fetchall()
+        rows = c.execute(f"SELECT at,dir,phone,text,by_name,media FROM text_log WHERE phone IN ({','.join('?' * len(ps))}) ORDER BY at DESC LIMIT 300", ps).fetchall()
     return JSONResponse({"items": [dict(r) for r in rows][::-1]}, headers=NO_STORE)
 
 
@@ -1948,7 +1948,7 @@ def text_history(request: Request, phones: str = ""):
 def text_inbox(request: Request, mine: int = 0, q: str = "", since: float = 0):
     """incoming texts, newest first; mine=1: only replies to texts this person sent"""
     u = need_user(request)
-    sql, args = ("SELECT i.id,i.at,i.phone,i.text,i.to_name,i.to_user,o.text AS re_text,o.at AS re_at FROM text_log i "
+    sql, args = ("SELECT i.id,i.at,i.phone,i.text,i.media,i.to_name,i.to_user,o.text AS re_text,o.at AS re_at FROM text_log i "
                  "LEFT JOIN text_log o ON o.id=i.reply_to WHERE i.dir='in' AND i.at>?"), [float(since or 0)]
     if mine:
         sql += " AND i.to_user=?"
@@ -1980,6 +1980,20 @@ def _hook_find(o, keys):
     return ""
 
 
+def _hook_media(o, key=""):
+    """picture / attachment links anywhere in an incoming-text webhook body (mediaItems, media, mediaUrls, attachments...)"""
+    out = []
+    if isinstance(o, dict):
+        for k, v in o.items():
+            out += _hook_media(v, k if re.search(r"media|mms|attach|image|file|picture|photo", str(k), re.I) else key)
+    elif isinstance(o, list):
+        for v in o:
+            out += _hook_media(v, key)
+    elif isinstance(o, str) and key and re.match(r"https?://", o.strip()):
+        out.append(o.strip())
+    return list(dict.fromkeys(out))[:10]
+
+
 @app.api_route("/api/text/hook/{token}", methods=["GET", "POST"])
 async def text_hook(token: str, request: Request):
     """incoming texts: SimpleTexting calls this address for each reply. The newer webhooks POST JSON; the older
@@ -2001,7 +2015,12 @@ async def text_hook(token: str, request: Request):
         return {"ok": True}
     ph = phone10(_hook_find(b, ("contactPhone", "from", "phone", "contact_phone")))
     text = _hook_find(b, ("text", "message", "body"))[:4000]
-    if not ph or not text:
+    media = _hook_media(b)
+    if ph and not text:  # a picture (or other attachment) with no words still comes in
+        if not media:
+            print("incoming text with no words or media link:", json.dumps(b)[:1500], flush=True)
+        text = "[Picture]" if media else "[Picture or attachment, no text]"
+    if not ph:
         return {"ok": True}
     mid = _hook_find(b, ("messageId", "id"))[:80]
     with db() as c:
@@ -2009,8 +2028,8 @@ async def text_hook(token: str, request: Request):
         if mid and c.execute("SELECT 1 FROM text_log WHERE ext_id=? AND dir='in'", (mid,)).fetchone():
             return {"ok": True}
         last = c.execute("SELECT id,by_user,by_name FROM text_log WHERE phone=? AND dir='out' ORDER BY at DESC LIMIT 1", (ph,)).fetchone()  # the text it answers
-        c.execute("INSERT INTO text_log(at,dir,phone,text,ext_id,to_user,to_name,reply_to) VALUES(?,?,?,?,?,?,?,?)",
-                  (time.time(), "in", ph, text, mid, last["by_user"] if last else "", last["by_name"] if last else "", last["id"] if last else None))
+        c.execute("INSERT INTO text_log(at,dir,phone,text,ext_id,to_user,to_name,reply_to,media) VALUES(?,?,?,?,?,?,?,?,?)",
+                  (time.time(), "in", ph, text, mid, last["by_user"] if last else "", last["by_name"] if last else "", last["id"] if last else None, json.dumps(media) if media else ""))
         fwd = text_forward(c, ph, text)
     if fwd:
         threading.Thread(target=_text_forward_send, args=fwd, daemon=True).start()
