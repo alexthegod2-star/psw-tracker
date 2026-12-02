@@ -1520,7 +1520,7 @@ const closeQl=()=>$('qlDlg').classList.remove('on');$('qlClose').onclick=closeQl
 $('qlCopy').onclick=async()=>{try{await navigator.clipboard.writeText(qlForUrl);$('qlDlgMsg').className='msg ok';$('qlDlgMsg').textContent='Link copied.'}catch(_){$('qlUrl').select();$('qlDlgMsg').className='msg err';$('qlDlgMsg').textContent='Couldn’t copy; the link is selected, press Ctrl+C.'}};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('qlDlg').classList.contains('on')){e.stopImmediatePropagation();closeQl()}},true);
 /* ---------- Email link to customer (top of each PSW quote sheet): the customer gets a web copy of the sheet. Every box in the
-   sections sent goes along; boxes already filled in show pre-filled so the customer can check them. The com sheet can send
+   sections sent goes along; boxes already filled in show pre-filled so the customer can check them. Each sheet can send
    just some of its sections (B, C...). When the customer sends it back, the office gets a text and the lead's agent a task. ---------- */
 const QL_SHEETS={
   com:{re:/ com quote sheet\.pdf$/i,name:'com quote sheet',what:'business insurance quote',secs:()=>QS_SECTIONS,build:v=>buildQuotePdf(v)},
@@ -1561,7 +1561,7 @@ $('edQl').onclick=async()=>{if(!ed||!cur)return;if(isLocked('lead'))return toast
     const secs=qlSheetForm(kind,v),to=g('email');qsCtx={kind,v,secs,to,f:ed.f};
     $('qsTitleH').textContent=`Email a link to finish the ${S.name}`;
     $('qsInfo').innerHTML=`${to?`The email goes to <b>${esc(to)}</b>.`:'This lead has no email yet; you can type it in the email.'} Boxes already filled in go pre-filled so the customer can check them. When they send it back you get a text, and the lead gets a task to click Update quote sheet.`;
-    const multi=kind==='com';$('qsSecWrap').hidden=!multi;let saved=null;try{saved=JSON.parse(localStorage.getItem('psw-qs-secs')||'null')}catch(_){}
+    $('qsSecWrap').hidden=false;const secKey=kind==='com'?'psw-qs-secs':'psw-qs-secs-'+kind;let saved=null;try{saved=JSON.parse(localStorage.getItem(secKey)||'null')}catch(_){} // every sheet (com, com auto…) can send just some sections; the last pick is remembered per sheet
     $('qsSecs').innerHTML=secs.map(x=>`<label><input type="checkbox" data-qsec="${esc(x.letter)}"${!saved||saved.includes(x.letter)?' checked':''}><b>${esc(x.letter)}.</b> ${esc(x.title)}<span class="n">${x.fields.filter(f=>String(v[f.k]||'').trim()).length}/${x.fields.length}</span></label>`).join('');
     $('qsMsg').textContent='';$('qsGo').disabled=false;$('qsDlg').classList.add('on')}
   catch(err){edMsg(err.message||errText(err),'err')}finally{b.disabled=false}};
@@ -1569,8 +1569,8 @@ const qsClose=()=>$('qsDlg').classList.remove('on');$('qsCancel').onclick=qsClos
 $('qsAll').onclick=()=>$('qsSecs').querySelectorAll('input').forEach(x=>x.checked=true);$('qsNone').onclick=()=>$('qsSecs').querySelectorAll('input').forEach(x=>x.checked=false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('qsDlg').classList.contains('on')){e.stopImmediatePropagation();qsClose()}},true);
 $('qsGo').onclick=async()=>{const c=qsCtx,m=$('qsMsg');if(!c)return;const S=QL_SHEETS[c.kind];
-  let picked=c.secs;if(c.kind==='com'){const on=[...$('qsSecs').querySelectorAll('input:checked')].map(x=>x.dataset.qsec);if(!on.length){m.className='msg err';m.textContent='Tick at least one section to send.';return}
-    try{localStorage.setItem('psw-qs-secs',JSON.stringify(on))}catch(_){}picked=c.secs.filter(x=>on.includes(x.letter))}
+  const on=[...$('qsSecs').querySelectorAll('input:checked')].map(x=>x.dataset.qsec);if(!on.length){m.className='msg err';m.textContent='Tick at least one section to send.';return}
+  try{localStorage.setItem(c.kind==='com'?'psw-qs-secs':'psw-qs-secs-'+c.kind,JSON.stringify(on))}catch(_){}const picked=c.secs.filter(x=>on.includes(x.letter));
   const form=picked.map(x=>({title:c.kind==='com'?`${x.letter}. ${QL_TITLE[x.title]||x.title}`:x.title,fields:x.fields})),values={};
   for(const x of picked)for(const f of x.fields)if(String(c.v[f.k]||'').trim())values[f.k]=String(c.v[f.k]).trim();
   const g=k=>$(k).value.trim(),who=c.v.client_name||[c.v.ins_first,c.v.ins_last].filter(Boolean).join(' ')||g('company')||[g('firstName'),g('lastName')].filter(Boolean).join(' ');
@@ -5355,8 +5355,8 @@ function renderBinder(){if(!binderOn)return;
   const inYear=binder.filter(b=>(b.month||'').startsWith(year)&&(!mon||b.month===mon));
   const rows=inYear.filter(b=>!q||[b.name,b.type,b.ga,b.carrier,b.finance,b.notes].join(' ').toLowerCase().includes(q));
   if(view==='binder')$('count').textContent=`${inYear.length} entr${inYear.length===1?'y':'ies'} in ${mon?monName(mon):year}`;
-  const tot=list=>list.reduce((a,b)=>{const c=bCalc(b);a.premium+=b.premium||0;a.comm+=c.comm||0;a.yr+=c.yr||0;a.bf+=b.bf||0;a.comSplit+=c.comSplit||0;a.bfSplit+=c.bfSplit||0;a.total+=c.total;
-    if(!b.comPaid)a.owed+=c.comSplit||0;if(!b.bfPaid&&(c.bfSplit||0)>0)a.owed+=c.bfSplit;if(b.premium)a.n++;return a},{premium:0,comm:0,yr:0,bf:0,comSplit:0,bfSplit:0,total:0,owed:0,n:0});
+  const tot=list=>list.reduce((a,b)=>{const c=bCalc(b);a.premium+=b.premium||0;a.comm+=c.comm||0;a.yr+=c.yr||0;a.bf+=b.bf||0;a.comSplit+=c.comSplit||0;a.bfSplit+=c.bfSplit||0;a.total+=c.total;{const f=parseFloat(String(b.finance||'').replace(/[$,\s]/g,''));if(!isNaN(f))a.fin+=f}
+    if(!b.comPaid)a.owed+=c.comSplit||0;if(!b.bfPaid&&(c.bfSplit||0)>0)a.owed+=c.bfSplit;if(b.premium)a.n++;return a},{premium:0,comm:0,yr:0,bf:0,comSplit:0,bfSplit:0,total:0,owed:0,n:0,fin:0});
   const T=tot(rows),cm=monKey(new Date()),M=tot(rows.filter(b=>b.month===cm));
   $('bSum').innerHTML=[['Policies written',T.n,0],['Premium',bMoney(r2(T.premium)),0],['Yr comm',bMoney(r2(T.yr)),0],['Broker fees',bMoney(r2(T.bf)),0],[`Made in ${mon?MON[+mon.slice(5)-1]:year}`,bMoney(r2(T.total)),1],
     ...(year===cy&&!mon?[[`Made in ${MON[new Date().getMonth()]}`,bMoney(r2(M.total)),0]]:[]),['Not paid yet',bMoney(r2(T.owed)),0]].map(([l,v,h])=>`<div${h?' class="hl"':''}><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('');
@@ -5370,7 +5370,7 @@ function renderBinder(){if(!binderOn)return;
       <td class="c"><input type="checkbox" class="bpaid" data-k="comPaid" aria-label="Com paid"${b.comPaid?' checked':''}${pd(b.comPaid)}${binPaidOk()?'':' disabled'}></td><td class="c"><input type="checkbox" class="bpaid" data-k="bfPaid" aria-label="BF paid"${b.bfPaid?' checked':''}${pd(b.bfPaid)}${binPaidOk()?'':' disabled'}></td></tr>`}).join('');
     const nm=k?MON[+k.slice(5)-1]:'No month',hasSp=list.some(b=>b.splitPct!=null);
     return `<section class="bmon"><div class="bmh"><h3>${esc(monName(k))}</h3><span class="small">${list.length} entr${list.length===1?'y':'ies'}</span><span class="sp"></span><span>Made <b>${bMoney(r2(t.total))}</b></span><button data-badd="${esc(k)}">+ Add to ${esc(nm)}</button></div>
-      <div class="bwrap"><table class="btab">${head}<tbody>${body}</tbody><tfoot><tr><td></td><td>${esc(nm)} total</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="n">${bMoney(r2(t.premium))}</td><td></td><td class="n">${bMoney(r2(t.comm))}</td><td class="n">${bMoney(r2(t.yr))}</td><td class="n${neg(t.bf)}">${bMoney(r2(t.bf))}</td><td></td><td></td><td class="n">${hasSp?bMoney(r2(t.comSplit)):''}</td><td class="n">${hasSp?bMoney(r2(t.bfSplit)):''}</td><td class="n">${bMoney(r2(t.total))}</td><td></td><td></td></tr></tfoot></table></div></section>`}).join('');
+      <div class="bwrap"><table class="btab">${head}<tbody>${body}</tbody><tfoot><tr><td></td><td>${esc(nm)} total</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="n">${bMoney(r2(t.premium))}</td><td></td><td class="n">${bMoney(r2(t.comm))}</td><td class="n">${bMoney(r2(t.yr))}</td><td class="n${neg(t.bf)}">${bMoney(r2(t.bf))}</td><td class="n" style="font-weight:800">${t.fin?bMoney(r2(t.fin)):''}</td><td></td><td class="n">${hasSp?bMoney(r2(t.comSplit)):''}</td><td class="n">${hasSp?bMoney(r2(t.bfSplit)):''}</td><td class="n">${bMoney(r2(t.total))}</td><td></td><td></td></tr></tfoot></table></div></section>`}).join('');
   const be=$('bempty');be.hidden=rows.length>0;be.innerHTML=inYear.length?'<b>Nothing matches</b>Try a different search.':`<b>No sales logged in ${esc(mon?monName(mon):year)}</b>Click “+ Add sale”, or “Paste from Excel” to bring in your sheet.`;
 }
 // a binder entry's client: the one its policy came from, else the client with the same name
