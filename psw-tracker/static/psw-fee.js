@@ -863,6 +863,18 @@ function removeCommission(pdfDoc,pages){
     if(ys.length) walkPage(pdfDoc,pi,{region:y=>ys.some(v=>Math.abs(y-v)<1.5),shapeRegion:()=>false});
   });
 }
+/* a scanned page has no text to remove, so the commission lines are covered in white (after the fee rows are drawn, where they now sit) */
+function scannedPages(pdfDoc,pages){ return pages.map((P,pi)=>P.ocr&&!walkPage(pdfDoc,pi,{edit:false}).texts.length); }
+function coverCommissionScan(pdfDoc,pages,done,scanned){
+  pages.forEach((P,pi)=>{
+    if(!scanned[pi]) return;
+    P.lines.filter(L=>L.text.length<120 && ((COMM.test(L.text)&&/%|\$/.test(L.text)) || (NETDUE.test(L.text)&&L.amounts.length) || (RETAIN.test(L.text)&&L.text.length<40))).forEach(L=>{
+      const r=done.find(r=>r&&r.scan&&r.pi===pi&&L.y<r.newY-0.5), y=L.y-(r?r.shift:0);
+      const h=Math.max(6,...L.items.map(i=>i.size/1.25)), x0=Math.min(...L.items.map(i=>i.x)), x1=Math.max(...L.items.map(i=>i.x+i.w));
+      pdfDoc.getPage(pi).drawRectangle({x:x0-3,y:y-h*0.35,width:x1-x0+6,height:h*1.45,color:PDFLib.rgb(1,1,1)});
+    });
+  });
+}
 
 /* ---------- AI fallback: when the layout rules can't find the totals, ask Claude which lines they are ---------- */
 async function aiLocate(pages,ask){
@@ -913,7 +925,9 @@ async function add(srcBytes,fee,label,opts){
   let warn=ok?"":"Part of this quote's drawing couldn't be read, so check the updated page before sending it.";
   const head=ag.on && ag.name.trim(), bounds=head?pageBounds(pdfDoc,0):null;
   removeInitDate(pdfDoc,pages);
+  const scanned=scannedPages(pdfDoc,pages);
   done.forEach(r=>{ if(r) r.draw(); });
+  coverCommissionScan(pdfDoc,pages,done,scanned);
   const insured=findField(pages,/^Primary Named Insured\s+(.+)$/i)||findField(pages,/^INSURED NAME:?\s*(.+)$/i)||findField(pages,/^NAMED INSURED:?\s*(.+)$/i)||findField(pages,/^Name Insured \(as it should appear on the policy\):?\s*(.+)$/i)||findField(pages,/^Applicant Name:?\s*(.+)$/i)||(ai&&ai.insured)||"";
   if(head && scan0){ const pg=pdfDoc.getPage(0), H=pg.getHeight(), hi=Math.max(...pages[0].lines.map(l=>l.y+Math.max(...l.items.map(i=>i.size)))), k=Math.min(1,(H-HEAD_H)/Math.max(hi,1));
     if(k<1) shrinkPage(pdfDoc,0,k);
