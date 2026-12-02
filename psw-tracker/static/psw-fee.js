@@ -46,7 +46,8 @@ async function ocrItems(page,items,ocr,glyphs){
       /* these fonts often report a stretched height, so trust the narrower scale */
       size=Math.min(hit[0].size,hit[0].sx||hit[0].size);
     }
-    out.push({str,x,y,w:Math.max(1,xr-x),size,family:"",glyphs:wg,fn,scan:!hit.length,yt});
+    let ink=0; try{ const bw=Math.max(1,b.x1-b.x0), bh=Math.max(1,b.y1-b.y0), px=cx.getImageData(b.x0,b.y0,bw,bh).data; let d=0; for(let k=0;k<px.length;k+=4) if(px[k]+px[k+1]+px[k+2]<384) d++; ink=d/(bw*bh)/Math.max(1,bh); }catch(e){}
+    out.push({str,x,y,w:Math.max(1,xr-x),size,family:"",glyphs:wg,fn,scan:!hit.length,yt,ink});
   }
   /* on a scanned page (no PDF text under the words) each word's box bottom differs (p, y and $ hang lower), so words that share a line get one baseline */
   const sc=out.filter(o=>o.scan).sort((p,q)=>(p.y+p.yt)-(q.y+q.yt)), groups=[];
@@ -712,7 +713,10 @@ function addFeeAt(pdfDoc,loc,fee,label,fReg,fBold,serif){
     const tall=chain.concat([T]).flatMap(l=>l.items).filter(i=>/^[A-Z][A-Za-z:]*$/.test(i.str.trim())&&!/[gjpqy]/.test(i.str)).map(i=>i.size/1.25/0.72);
     const sz=Math.min(12,Math.max(6,tall.length>2?med(tall):p*0.7)), dollar=T.items.some(i=>i.str.trim()==="$");
     const money=v=>dollar?fmt(v).slice(1):fmt(v); /* the quote prints its $ in a column of its own */
-    const white=(x,y,x2)=>pdfDoc.getPage(pi).drawRectangle({x:x-2.5,y:y-p*0.24,width:x2-x+5,height:p*0.8,color:PDFLib.rgb(1,1,1)});
+    const white=(x,y,x2)=>pdfDoc.getPage(pi).drawRectangle({x:x-3,y:y-p*0.3,width:x2-x+6,height:p*0.95,color:PDFLib.rgb(1,1,1)});
+    /* the scan's Total amount is bold when its letters are clearly heavier than the fee amounts' */
+    const inks=chain.flatMap(l=>l.amounts).map(a=>a.ink).filter(v=>v>0), tInk=med(cols.map(c=>c.tot.ink||0));
+    const fTotal=inks.length&&tInk&&tInk<med(inks)*1.25?fReg:fBold;
     const draw=()=>{
       const pg=pdfDoc.getPage(pi), feeStr=money(fee);
       T.items.filter(i=>i.str.trim()).forEach(i=>white(i.x,T.y,i.x+i.w));
@@ -721,7 +725,7 @@ function addFeeAt(pdfDoc,loc,fee,label,fReg,fBold,serif){
       const lx=rightAligned?(last.labelRight-fReg.widthOfTextAtSize(label,sz)):(last.labelX!=null?last.labelX:T.labelX);
       pg.drawText(label,{x:lx,y:T.y,size:sz,font:fReg,color:PDFLib.rgb(0,0,0)});
       cols.forEach(c=>{ const w=fReg.widthOfTextAtSize(feeStr,sz); pg.drawText(feeStr,{x:place(c,w,false),y:T.y,size:sz,font:fReg,color:PDFLib.rgb(0,0,0)}); });
-      cols.forEach(c=>{ white(c.tot.x,T.y-p,c.right); const t=money(c.neu), w=fBold.widthOfTextAtSize(t,sz); pg.drawText(t,{x:place(c,w,true),y:T.y-p,size:sz,font:fBold,color:PDFLib.rgb(0,0,0)}); });
+      cols.forEach(c=>{ white(c.tot.x,T.y-p,c.right); const t=money(c.neu), w=fTotal.widthOfTextAtSize(t,sz); pg.drawText(t,{x:place(c,w,true),y:T.y-p,size:sz,font:fTotal,color:PDFLib.rgb(0,0,0)}); });
     };
     return {pi,cols,ok:true,newY:T.y,totY:T.y-p,shift:p,chain,draw,extra:[],scan:true};
   }
