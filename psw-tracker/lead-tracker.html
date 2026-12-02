@@ -901,6 +901,10 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
 <div class="toast" id="toast"></div>
 
 <script>
+// a drag that starts inside a window and ends on the dark background (e.g. highlighting text) is not a background click
+let _downT=null;window.addEventListener('mousedown',e=>{_downT=e.target},true);
+window.addEventListener('click',e=>{const t=e.target;if(t.classList&&(t.classList.contains('mbg')||t.getAttribute('role')==='dialog')&&_downT!==t)e.stopImmediatePropagation()},true);
+
 (async()=>{
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
