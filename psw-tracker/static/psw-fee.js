@@ -20,8 +20,8 @@ function garbled(items){
   return bad/s.length>0.15;
 }
 /* read such a page with OCR, then line each word up with the PDF's own letter positions so edits land on the real text */
-async function ocrItems(page,items,ocr,glyphs){
-  const vp=page.getViewport({scale:3});
+async function ocrItems(page,items,ocr,glyphs,scale){
+  const vp=page.getViewport({scale:scale||3});
   const cv=document.createElement("canvas"); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height);
   const cx=cv.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,cv.width,cv.height);
   await page.render({canvasContext:cx,viewport:vp}).promise;
@@ -46,7 +46,8 @@ async function ocrItems(page,items,ocr,glyphs){
       /* these fonts often report a stretched height, so trust the narrower scale */
       size=Math.min(hit[0].size,hit[0].sx||hit[0].size);
     }
-    out.push({str,x,y,w:Math.max(1,xr-x),size,family:"",glyphs:wg,fn,scan:!hit.length,yt});
+    let ink=0, rgb=null; try{ const bw=Math.max(1,b.x1-b.x0), bh=Math.max(1,b.y1-b.y0), px=cx.getImageData(b.x0,b.y0,bw,bh).data; let d=0,R=0,G=0,B=0; for(let k=0;k<px.length;k+=4) if(px[k]+px[k+1]+px[k+2]<384){ d++; if(px[k]+px[k+1]+px[k+2]<260){R+=px[k];G+=px[k+1];B+=px[k+2];rgb=1;} } const n=[...Array(0)]; ink=d/(bw*bh)/Math.max(1,bh); if(rgb){ let m=0; for(let k=0;k<px.length;k+=4) if(px[k]+px[k+1]+px[k+2]<260) m++; rgb=[R/m/255,G/m/255,B/m/255]; } }catch(e){ rgb=null; }
+    out.push({str,x,y,w:Math.max(1,xr-x),size,family:"",glyphs:wg,fn,scan:!hit.length,yt,ink,rgb});
   }
   /* on a scanned page (no PDF text under the words) each word's box bottom differs (p, y and $ hang lower), so words that share a line get one baseline */
   const sc=out.filter(o=>o.scan).sort((p,q)=>(p.y+p.yt)-(q.y+q.yt)), groups=[];
@@ -68,7 +69,11 @@ async function readLines(bytes,ocr,pdfDoc){
         family:(tc.styles[i.fontName]||{}).fontFamily||""};
     });
     if(ocr && garbled(items)){ if(typeof ocr.start==="function"&&!usedOcr) ocr.start(); let gl=null; if(pdfDoc){ gl=[]; try{ walkPage(pdfDoc,p-1,{edit:false,glyphs:gl}); }catch(e){ console.error(e); gl=null; } }
-      items=await ocrItems(page,items,ocr.read||ocr,gl); usedOcr=pageOcr=true; }
+      if(typeof ocr.page==="function") ocr.page(p,doc.numPages);
+      /* a quick low-resolution read first: a page with no dollar amounts (forms lists, disclosures) keeps it; page 1 (the insured's name)
+         and any page with amounts are read again at full resolution, so whole quotes don't take minutes */
+      let quick=null; if(p>1){ quick=await ocrItems(page,items,ocr.read||ocr,gl,1.25); if(quick.some(i=>/\d\.\d{2}\b|\$/.test(i.str))) quick=null; }
+      items=quick||await ocrItems(page,items,ocr.read||ocr,gl); usedOcr=pageOcr=true; }
     const lines=[];
     items.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(it=>{
       let L=lines.find(l=>Math.abs(l.y-it.y)<1.5);
@@ -710,18 +715,26 @@ function addFeeAt(pdfDoc,loc,fee,label,fReg,fBold,serif){
     const med=a=>{ const v=a.slice().sort((x,y)=>x-y); return v[Math.floor(v.length/2)]; };
     /* match the printed letters: a word with capitals and no hanging letters (g, j, p, q, y) is about 0.72 of the font size tall */
     const tall=chain.concat([T]).flatMap(l=>l.items).filter(i=>/^[A-Z][A-Za-z:]*$/.test(i.str.trim())&&!/[gjpqy]/.test(i.str)).map(i=>i.size/1.25/0.72);
-    const sz=Math.min(12,Math.max(6,tall.length>2?med(tall):p*0.7)), dollar=T.items.some(i=>i.str.trim()==="$");
+    let sz=Math.min(12,Math.max(6,tall.length>2?med(tall):p*0.7)); const dollar=T.items.some(i=>i.str.trim()==="$");
+    /* better: the size at which our font prints the quote's own words as wide as they are on the scan */
+    const fits=chain.concat([T]).flatMap(l=>l.items).filter(i=>i.str.trim().length>=3&&!/[^\x20-\x7e]/.test(i.str)).map(i=>{ try{ return i.w/fReg.widthOfTextAtSize(i.str.trim(),1); }catch(e){ return 0; } }).filter(v=>v>4&&v<20);
+    if(fits.length>=3) sz=med(fits);
+    /* and the scan's own ink colour (scanned black is usually a dark grey) */
+    const cs=chain.concat([T]).flatMap(l=>l.items).map(i=>i.rgb).filter(Boolean), ink=cs.length?PDFLib.rgb(med(cs.map(c=>c[0])),med(cs.map(c=>c[1])),med(cs.map(c=>c[2]))):PDFLib.rgb(0,0,0);
     const money=v=>dollar?fmt(v).slice(1):fmt(v); /* the quote prints its $ in a column of its own */
-    const white=(x,y,x2)=>pdfDoc.getPage(pi).drawRectangle({x:x-2.5,y:y-p*0.24,width:x2-x+5,height:p*0.8,color:PDFLib.rgb(1,1,1)});
+    const white=(x,y,x2)=>pdfDoc.getPage(pi).drawRectangle({x:x-3,y:y-p*0.3,width:x2-x+6,height:p*0.95,color:PDFLib.rgb(1,1,1)});
+    /* the scan's Total amount is bold when its letters are clearly heavier than the fee amounts' */
+    const inks=chain.flatMap(l=>l.amounts).map(a=>a.ink).filter(v=>v>0), tInk=med(cols.map(c=>c.tot.ink||0));
+    const fTotal=inks.length&&tInk&&tInk<med(inks)*1.25?fReg:fBold;
     const draw=()=>{
       const pg=pdfDoc.getPage(pi), feeStr=money(fee);
       T.items.filter(i=>i.str.trim()).forEach(i=>white(i.x,T.y,i.x+i.w));
       /* the Total row's $ is often bold; the fee row's $ matches the other fee rows */
-      T.items.filter(i=>i.str.trim()==="$").forEach(i=>pg.drawText("$",{x:i.x,y:T.y,size:sz,font:fReg,color:PDFLib.rgb(0,0,0)}));
+      T.items.filter(i=>i.str.trim()==="$").forEach(i=>pg.drawText("$",{x:i.x,y:T.y,size:sz,font:fReg,color:ink}));
       const lx=rightAligned?(last.labelRight-fReg.widthOfTextAtSize(label,sz)):(last.labelX!=null?last.labelX:T.labelX);
-      pg.drawText(label,{x:lx,y:T.y,size:sz,font:fReg,color:PDFLib.rgb(0,0,0)});
-      cols.forEach(c=>{ const w=fReg.widthOfTextAtSize(feeStr,sz); pg.drawText(feeStr,{x:place(c,w,false),y:T.y,size:sz,font:fReg,color:PDFLib.rgb(0,0,0)}); });
-      cols.forEach(c=>{ white(c.tot.x,T.y-p,c.right); const t=money(c.neu), w=fBold.widthOfTextAtSize(t,sz); pg.drawText(t,{x:place(c,w,true),y:T.y-p,size:sz,font:fBold,color:PDFLib.rgb(0,0,0)}); });
+      pg.drawText(label,{x:lx,y:T.y,size:sz,font:fReg,color:ink});
+      cols.forEach(c=>{ const w=fReg.widthOfTextAtSize(feeStr,sz); pg.drawText(feeStr,{x:place(c,w,false),y:T.y,size:sz,font:fReg,color:ink}); });
+      cols.forEach(c=>{ white(c.tot.x,T.y-p,c.right); const t=money(c.neu), w=fTotal.widthOfTextAtSize(t,sz); pg.drawText(t,{x:place(c,w,true),y:T.y-p,size:sz,font:fTotal,color:ink}); });
     };
     return {pi,cols,ok:true,newY:T.y,totY:T.y-p,shift:p,chain,draw,extra:[],scan:true};
   }
@@ -859,6 +872,18 @@ function removeCommission(pdfDoc,pages){
     if(ys.length) walkPage(pdfDoc,pi,{region:y=>ys.some(v=>Math.abs(y-v)<1.5),shapeRegion:()=>false});
   });
 }
+/* a scanned page has no text to remove, so the commission lines are covered in white (after the fee rows are drawn, where they now sit) */
+function scannedPages(pdfDoc,pages){ return pages.map((P,pi)=>P.ocr&&!walkPage(pdfDoc,pi,{edit:false}).texts.length); }
+function coverCommissionScan(pdfDoc,pages,done,scanned){
+  pages.forEach((P,pi)=>{
+    if(!scanned[pi]) return;
+    P.lines.filter(L=>L.text.length<120 && ((COMM.test(L.text)&&/%|\$/.test(L.text)) || (NETDUE.test(L.text)&&L.amounts.length) || (RETAIN.test(L.text)&&L.text.length<40))).forEach(L=>{
+      const r=done.find(r=>r&&r.scan&&r.pi===pi&&L.y<r.newY-0.5), y=L.y-(r?r.shift:0);
+      const h=Math.max(6,...L.items.map(i=>i.size/1.25)), x0=Math.min(...L.items.map(i=>i.x)), x1=Math.max(...L.items.map(i=>i.x+i.w));
+      pdfDoc.getPage(pi).drawRectangle({x:x0-3,y:y-h*0.35,width:x1-x0+6,height:h*1.45,color:PDFLib.rgb(1,1,1)});
+    });
+  });
+}
 
 /* ---------- AI fallback: when the layout rules can't find the totals, ask Claude which lines they are ---------- */
 async function aiLocate(pages,ask){
@@ -909,7 +934,9 @@ async function add(srcBytes,fee,label,opts){
   let warn=ok?"":"Part of this quote's drawing couldn't be read, so check the updated page before sending it.";
   const head=ag.on && ag.name.trim(), bounds=head?pageBounds(pdfDoc,0):null;
   removeInitDate(pdfDoc,pages);
+  const scanned=scannedPages(pdfDoc,pages);
   done.forEach(r=>{ if(r) r.draw(); });
+  coverCommissionScan(pdfDoc,pages,done,scanned);
   const insured=findField(pages,/^Primary Named Insured\s+(.+)$/i)||findField(pages,/^INSURED NAME:?\s*(.+)$/i)||findField(pages,/^NAMED INSURED:?\s*(.+)$/i)||findField(pages,/^Name Insured \(as it should appear on the policy\):?\s*(.+)$/i)||findField(pages,/^Applicant Name:?\s*(.+)$/i)||(ai&&ai.insured)||"";
   if(head && scan0){ const pg=pdfDoc.getPage(0), H=pg.getHeight(), hi=Math.max(...pages[0].lines.map(l=>l.y+Math.max(...l.items.map(i=>i.size)))), k=Math.min(1,(H-HEAD_H)/Math.max(hi,1));
     if(k<1) shrinkPage(pdfDoc,0,k);
