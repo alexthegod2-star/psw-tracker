@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -159,6 +159,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 def _startup():
     init_db()
     binder_backfill()
+    threading.Thread(target=_text_import_bg, args=(today_start_ts(),), daemon=True).start()  # pick up texts missed today
 
 
 def err(status, code):
@@ -1989,9 +1990,103 @@ def _hook_media(o, key=""):
     elif isinstance(o, list):
         for v in o:
             out += _hook_media(v, key)
-    elif isinstance(o, str) and key and re.match(r"https?://", o.strip()):
+    elif isinstance(o, str) and key and (re.match(r"https?://", o.strip()) or re.fullmatch(r"[0-9a-fA-F-]{8,64}", o.strip())):
         out.append(o.strip())
     return list(dict.fromkeys(out))[:10]
+
+
+def st_get(path, params=None):
+    url = "https://api-app2.simpletexting.com/v2" + path + ("?" + urllib.parse.urlencode(params) if params else "")
+    req = urllib.request.Request(url, headers={"authorization": "Bearer " + os.environ.get("SIMPLETEXTING_API_KEY", "").strip(),
+                                               "accept": "application/json", "user-agent": "psw-tracker"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def media_links(items):
+    """SimpleTexting sends a picture as a media ID (or sometimes a link); turn each into a link to the file"""
+    items = [str(m).strip() for m in (items or []) if str(m).strip()][:10]
+    urls = [m for m in items if re.match(r"https?://", m)]
+    if urls:
+        return list(dict.fromkeys(urls))
+    out = []
+    for m in items:
+        try:
+            link = (st_get(f"/api/mediaitems/{urllib.parse.quote(m)}") or {}).get("link")
+            if link:
+                out.append(link)
+        except Exception as e:
+            print("media lookup failed:", m, e, flush=True)
+    return out
+
+
+def text_import(since_ts):
+    """adds incoming texts SimpleTexting has from since_ts on that the database doesn't (e.g. picture texts dropped before
+    pictures were handled); returns how many were added"""
+    if not text_on():
+        return 0
+    since = datetime.fromtimestamp(since_ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    acct = re.sub(r"\D", "", os.environ.get("SIMPLETEXTING_PHONE", ""))[-10:]
+    n = 0
+    for page in range(20):
+        params = {"page": page, "size": 500, "since": since}
+        if acct:
+            params["accountPhone"] = acct
+        j = st_get("/api/messages", params) or {}
+        for m in j.get("content") or []:
+            if str(m.get("directionType") or "").upper() != "MO":
+                continue
+            ph, mid = phone10(m.get("contactPhone")), str(m.get("id") or "")[:80]
+            if not ph or not mid:
+                continue
+            try:
+                at = datetime.fromisoformat(str(m.get("timestamp")).replace("Z", "+00:00")).timestamp()
+            except Exception:
+                at = time.time()
+            text = str(m.get("text") or "")[:4000]
+            media = media_links(m.get("mediaItems")) if m.get("mediaItems") else []
+            if not text:
+                text = "[Picture]" if media else "[Picture or attachment, no text]"
+            with db() as c:
+                text_table(c)
+                if c.execute("SELECT 1 FROM text_log WHERE dir='in' AND (ext_id=? OR (phone=? AND text=? AND abs(at-?)<900))",
+                             (mid, ph, text, at)).fetchone():
+                    continue
+                last = c.execute("SELECT id,by_user,by_name FROM text_log WHERE phone=? AND dir='out' AND at<=? ORDER BY at DESC LIMIT 1", (ph, at)).fetchone()
+                c.execute("INSERT INTO text_log(at,dir,phone,text,ext_id,to_user,to_name,reply_to,media) VALUES(?,?,?,?,?,?,?,?,?)",
+                          (at, "in", ph, text, mid, last["by_user"] if last else "", last["by_name"] if last else "", last["id"] if last else None,
+                           json.dumps(media) if media else ""))
+                n += 1
+        if page + 1 >= int(j.get("totalPages") or 0):
+            break
+    return n
+
+
+def today_start_ts():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/Los_Angeles")).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    except Exception:
+        return time.time() - 86400
+
+
+def _text_import_bg(since_ts):
+    try:
+        print("text import: added", text_import(since_ts), flush=True)
+    except Exception as e:
+        print("text import failed:", e, flush=True)
+
+
+@app.post("/api/text/import")
+def text_import_route(request: Request, days: int = 0):
+    """Texts > Check for missed texts: pull today's (or the last N days') incoming texts from SimpleTexting"""
+    need_user(request)
+    try:
+        n = text_import(today_start_ts() - max(0, min(int(days or 0), 30)) * 86400)
+    except Exception as e:
+        print("text import failed:", e, flush=True)
+        err(502, "import_failed")
+    return {"added": n}
 
 
 @app.api_route("/api/text/hook/{token}", methods=["GET", "POST"])
@@ -2015,7 +2110,7 @@ async def text_hook(token: str, request: Request):
         return {"ok": True}
     ph = phone10(_hook_find(b, ("contactPhone", "from", "phone", "contact_phone")))
     text = _hook_find(b, ("text", "message", "body"))[:4000]
-    media = _hook_media(b)
+    media = media_links(_hook_media(b))
     if ph and not text:  # a picture (or other attachment) with no words still comes in
         if not media:
             print("incoming text with no words or media link:", json.dumps(b)[:1500], flush=True)
