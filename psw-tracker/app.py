@@ -1588,6 +1588,10 @@ async def quote_public_submit(tok: str, request: Request):
         r = open_link(c, tok)
         keys = form_keys(json.loads(r["form"]))
         ans = {k: str(v).strip()[:4000] for k, v in ans.items() if k in keys and isinstance(v, (str, int, float)) and str(v).strip()}
+        # boxes that came pre-filled and the customer emptied (e.g. a removed driver or vehicle), so the office can empty them too
+        cleared = [k for k in (body.get("cleared") or []) if isinstance(k, str) and k in keys and k not in ans][:2000]
+        if cleared:
+            ans["_cleared"] = ",".join(cleared)
         now = time.time()
         if c.execute("UPDATE quote_links SET answers=?, submitted=? WHERE token_hash=? AND submitted IS NULL",
                      (json.dumps(ans), now, r["token_hash"])).rowcount != 1:
