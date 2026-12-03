@@ -2967,6 +2967,9 @@ async function sigSwap(bytes){const s=await mySig();if(!s)return bytes;const L=P
   for(const pg of doc.getPages()){const res=pg.node.Resources(),xo=res&&res.lookup(L.PDFName.of('XObject'));if(!(xo instanceof L.PDFDict))continue;
     for(const [k,ref] of xo.entries()){const o=doc.context.lookup(ref),d=o&&o.dict;if(d&&String(d.get(L.PDFName.of('Subtype')))==='/Image'&&num(d,'Width')===388&&num(d,'Height')===108){xo.set(k,img.ref);n++}}}
   return n?doc.save():bytes}
+// a second or third ACORD of the same forms on a lead gets "Ver 2", "Ver 3"… so the earlier ones aren't confused with it
+function acordVerName(name){const fresh=(cur&&leads.find(l=>l.id===cur.id))||cur||{},base=name.replace(/\.pdf$/i,''),re=new RegExp('^'+base.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?: Ver (\\d+))?\\.pdf$','i');
+  let top=0;for(const f of fresh.files||[]){const m=String(f.name||'').match(re);if(m)top=Math.max(top,m[1]?+m[1]:1)}return top?`${base} Ver ${top+1}.pdf`:name}
 // ACORD 25 / 80: put the signature on the producer's signature line (the box named field)
 // a form with no signature box (the ACORD 28) passes where to sign on page 1 instead
 async function sigDraw(doc,field,at){const s=await mySig();if(!s)return;const fl=doc.getForm().getFields().find(f=>f.getName().replace(/\[0\]$/,'').endsWith(field));if(!fl&&!at)return;
@@ -2993,7 +2996,7 @@ async function make80(m){const fresh=leads.find(l=>l.id===cur.id)||cur,hs=[...(f
   m.className='msg';m.textContent=`Reading ${hs.name}…`;await acordReady();
   let raw;try{raw=await fileBytes(hs)}catch(_){throw new Error('the home quote sheet file is missing')}
   const h=sheetValues(await PDFLib.PDFDocument.load(raw)),{v,notes}=build80(window.AcordCore,h),bytes=await fill80(v);
-  const client=([h.ins_first,h.ins_last].filter(Boolean).join(' ')||'Client').replace(/[^A-Za-z0-9 -]+/g,'').replace(/\s+/g,' ').trim(),name=`${client} 80.pdf`;
+  const client=([h.ins_first,h.ins_last].filter(Boolean).join(' ')||'Client').replace(/[^A-Za-z0-9 -]+/g,'').replace(/\s+/g,' ').trim(),name=acordVerName(`${client} 80.pdf`);
   if(await uploadOne(new File([bytes],name,{type:'application/pdf'}))){m.className='msg ok';m.innerHTML=`${esc(name)} is attached under Files.`+(notes.length?`<div class="small" style="margin-top:4px">Heads up: ${notes.map(esc).join(' · ')}</div>`:'')}
   else{m.className='msg err';m.textContent=$('fileMsg').textContent}}
 /* ---------- Commercial auto set: ACORD 125, 127, 129, 137 (garaging state's, else CA) and 163, from the com auto quote sheet ---------- */
@@ -3062,7 +3065,7 @@ async function makeAutoSet(m){const fresh=leads.find(l=>l.id===cur.id)||cur,qs=[
   const parts=[await sigSwap(await C.fillPdf(b64bytes(acordTpl['125']),'125',a.v125,PDFLib)),await fillNamed(await tplBytes('tpl127.pdf'),a.v127,'Producer_AuthorizedRepresentative_Signature_A')];
   for(const v of a.v129)parts.push(await fillNamed(await tplBytes('tpl129.pdf'),v));
   parts.push(await fillNamed(t137.bytes,a.v137,'Producer_AuthorizedRepresentative_Signature_B'),await fillNamed(await tplBytes('tpl163.pdf'),a.v163));
-  const bytes=await C.mergePdfs(parts,PDFLib),client=fnClean(h.client_name||'Client')||'Client',name=`${client} 125 127 129 137 163.pdf`;
+  const bytes=await C.mergePdfs(parts,PDFLib),client=fnClean(h.client_name||'Client')||'Client',name=acordVerName(`${client} 125 127 129 137 163.pdf`);
   if(await uploadOne(new File([bytes],name,{type:'application/pdf'}))){m.className='msg ok';m.innerHTML=`${esc(name)} is attached under Files.`+(a.notes.length?`<div class="small" style="margin-top:4px">Heads up: ${a.notes.map(esc).join(' · ')}</div>`:'')}
   else{m.className='msg err';m.textContent=$('fileMsg').textContent}}
 // Add state 137: the state's fillable 137, kept on the server; Create 125-127-129-137-163 picks it by the garaging state
@@ -3107,7 +3110,7 @@ $('acordSec').addEventListener('click',async e=>{
         a[k+'loc']='1';a[k+'class']=r.code;if(r.desc)a[k+'desc']=r.desc;if(r.ft)a[k+'ft']=r.ft;if(r.pt)a[k+'pt']=r.pt;if(r.payroll)a[k+'payroll']=pn!=null?pn.toLocaleString('en-US'):r.payroll});for(const f of list)filled.push(await sigSwap(await C.fillPdf(b64bytes(acordTpl[f]),f,v[f],PDFLib)))}
     const bytes=filled.length>1?await C.mergePdfs(filled,PDFLib):filled[0];
     const client=(data.client_name||'Client').replace(/[^A-Za-z0-9 -]+/g,'').replace(/\s+/g,' ').trim()||'Client';
-    const name=`${client} ${list.join(' ')}.pdf`;
+    const name=acordVerName(`${client} ${list.join(' ')}.pdf`);
     const ok=await uploadOne(new File([bytes],name,{type:'application/pdf'}));
     if(ok){m.className='msg ok';m.innerHTML=`${esc(name)} is attached under Files.`+((n=>n.length?`<div class="small" style="margin-top:4px">Heads up: ${n.map(esc).join(' · ')}</div>`:'')((v.notes||[]).filter(t=>!/\b1[2-4]\d\b/.test(t)||list.some(f=>t.includes(f)))))}
     else{m.className='msg err';m.textContent=$('fileMsg').textContent}
