@@ -1604,7 +1604,9 @@ $('qlApply').onclick=async()=>{if(isLocked('lead'))return toast('This lead is vi
     const ans={...j.answers},clr=String(ans._cleared||'').split(',').filter(Boolean);delete ans._cleared;const merged={...j.values,...v,...ans};
     // boxes the customer emptied (a driver or vehicle they removed) are emptied on the sheet, and the table rows close up so there are no gaps
     if(clr.length){clr.forEach(k=>{merged[k]=''});S.secs().forEach(s=>{const t=s.table;if(!t)return;const cols=[...t.cols,...(t.cols2||[])].map(c=>c.k),rows=[];
-      for(let i=1;i<=t.rows;i++){const r=cols.map(c=>merged[`${t.prefix}${i}_${c}`]||'');if(r.some(x=>String(x).trim()))rows.push(r)}
+      for(let i=1;i<=t.rows;i++){const K=c=>`${t.prefix}${i}_${c}`,seen=cols.filter(c=>!QL_OFFICE_COLS.has(t.prefix+'_'+c));
+        if(cols.some(c=>clr.includes(K(c)))&&seen.every(c=>!String(merged[K(c)]||'').trim()))cols.forEach(c=>{merged[K(c)]=''}); // a removed vehicle takes its GVW with it
+        const r=cols.map(c=>merged[K(c)]||'');if(r.some(x=>String(x).trim()))rows.push(r)}
       for(let i=1;i<=t.rows;i++)cols.forEach((c,ci)=>{merged[`${t.prefix}${i}_${c}`]=rows[i-1]?rows[i-1][ci]:''})})}
     const g=k=>$(k).value.trim(),person=[g('firstName'),g('lastName')].filter(Boolean).join(' ');
     if(kind==='com'||kind==='auto')merged.client_name=merged.client_name||g('company')||person;
