@@ -1529,7 +1529,8 @@ const QL_SHEETS={
   pauto:{re:/ personal auto quote sheet\.pdf$/i,name:'personal auto quote sheet',what:'auto insurance quote',secs:()=>PAUTO_SECTIONS,build:v=>buildQuotePdf(v,PAUTO_SECTIONS,'PACIFIC SOUTHWEST INSURANCE PERSONAL AUTO QUOTE SHEET','psw-pauto-quote-sheet')},
   home:{re:/ personal home quote sheet\.pdf$/i,name:'personal home quote sheet',what:'home insurance quote',secs:()=>HOME_SECTIONS,build:v=>buildQuotePdf(v,HOME_SECTIONS,'PACIFIC SOUTHWEST INSURANCE PERSONAL HOME QUOTE SHEET','psw-home-quote-sheet')}};
 const qlKindOf=n=>Object.keys(QL_SHEETS).find(k=>QL_SHEETS[k].re.test(n||''))||'';
-const QL_OFFICE=new Set(['lead_date','lead_source','exp_date','tax_id','owner_ssn']); // office-only boxes never go to the customer
+const QL_OFFICE=new Set(['lead_date','lead_source','exp_date','tax_id','owner_ssn']);
+const QL_OFFICE_COLS=new Set(['v_gvw']); // table columns the customer doesn't see (vehicle GVW) // office-only boxes never go to the customer
 // the sheet's sections as the web form: [{letter,title,fields:[{k,label,type,opts}]}]; tables send their filled rows plus two blank ones
 function qlSheetForm(kind,v){const out=[];let n=0;
   for(const s of QL_SHEETS[kind].secs()){if(s.cont)continue;const letter=String.fromCharCode(65+n++),fs=[];
@@ -1545,7 +1546,7 @@ function qlSheetForm(kind,v){const out=[];let n=0;
     if(s.table){const t=s.table,cols=[...t.cols,...(t.cols2||[])],has=i=>cols.some(c=>String(v[`${t.prefix}${i}_${c.k}`]||'').trim());let last=0;for(let i=1;i<=t.rows;i++)if(has(i))last=i;
       const word=t.prefix==='d'?'Driver':t.prefix==='v'?'Vehicle':t.prefix==='ai'?'Additional insured / lienholder':s.title.replace(/s$/,'');
       // each row is its own box on the customer's page (Driver 1, Driver 2…): the filled ones (or the first) open, the rest open with + Add, and Remove takes one off
-      for(let i=1;i<=t.rows;i++)cols.forEach(c=>add(`${t.prefix}${i}_${c.k}`,c.label,{...opt(c.opts),grp:`${word} ${i}`,...(i<=Math.max(last,1)?{open:1}:{})}))}
+      for(let i=1;i<=t.rows;i++)cols.filter(c=>!QL_OFFICE_COLS.has(t.prefix+'_'+c.k)).forEach(c=>add(`${t.prefix}${i}_${c.k}`,c.label,{...opt(c.opts),grp:`${word} ${i}`,...(i<=Math.max(last,1)?{open:1}:{})}))}
     fs.forEach(f=>{if(/address$/i.test(f.k)&&!/^years/i.test(f.k)&&!/city|zip/i.test(f.label)&&!fs.some(x=>x.k===f.k.replace(/address$/i,'city')))f.label+=' (include city, state, zip)'}); // the customer types the whole address in one box
     out.push({letter,title:s.title,fields:fs})}
   return out.filter(x=>x.fields.length)}
@@ -1603,7 +1604,9 @@ $('qlApply').onclick=async()=>{if(isLocked('lead'))return toast('This lead is vi
     const ans={...j.answers},clr=String(ans._cleared||'').split(',').filter(Boolean);delete ans._cleared;const merged={...j.values,...v,...ans};
     // boxes the customer emptied (a driver or vehicle they removed) are emptied on the sheet, and the table rows close up so there are no gaps
     if(clr.length){clr.forEach(k=>{merged[k]=''});S.secs().forEach(s=>{const t=s.table;if(!t)return;const cols=[...t.cols,...(t.cols2||[])].map(c=>c.k),rows=[];
-      for(let i=1;i<=t.rows;i++){const r=cols.map(c=>merged[`${t.prefix}${i}_${c}`]||'');if(r.some(x=>String(x).trim()))rows.push(r)}
+      for(let i=1;i<=t.rows;i++){const K=c=>`${t.prefix}${i}_${c}`,seen=cols.filter(c=>!QL_OFFICE_COLS.has(t.prefix+'_'+c));
+        if(cols.some(c=>clr.includes(K(c)))&&seen.every(c=>!String(merged[K(c)]||'').trim()))cols.forEach(c=>{merged[K(c)]=''}); // a removed vehicle takes its GVW with it
+        const r=cols.map(c=>merged[K(c)]||'');if(r.some(x=>String(x).trim()))rows.push(r)}
       for(let i=1;i<=t.rows;i++)cols.forEach((c,ci)=>{merged[`${t.prefix}${i}_${c}`]=rows[i-1]?rows[i-1][ci]:''})})}
     const g=k=>$(k).value.trim(),person=[g('firstName'),g('lastName')].filter(Boolean).join(' ');
     if(kind==='com'||kind==='auto')merged.client_name=merged.client_name||g('company')||person;
