@@ -1544,7 +1544,8 @@ function qlSheetForm(kind,v){const out=[];let n=0;
     if(s.grid)for(let c=1;c<=s.grid.count;c++)s.grid.rows.forEach(r=>add(`${s.grid.prefix}${c}_${r.k}`,`${s.grid.label} ${c} – ${r.label}`));
     if(s.table){const t=s.table,cols=[...t.cols,...(t.cols2||[])],has=i=>cols.some(c=>String(v[`${t.prefix}${i}_${c.k}`]||'').trim());let last=0;for(let i=1;i<=t.rows;i++)if(has(i))last=i;
       const word=t.prefix==='d'?'Driver':t.prefix==='v'?'Vehicle':t.prefix==='ai'?'Additional insured / lienholder':s.title.replace(/s$/,'');
-      for(let i=1;i<=Math.min(t.rows,last+2);i++)cols.forEach(c=>add(`${t.prefix}${i}_${c.k}`,`${word} ${i} – ${c.label}`,opt(c.opts)))}
+      // each row is its own box on the customer's page (Driver 1, Driver 2…): the filled ones (or the first) open, the rest open with + Add, and Remove takes one off
+      for(let i=1;i<=t.rows;i++)cols.forEach(c=>add(`${t.prefix}${i}_${c.k}`,c.label,{...opt(c.opts),grp:`${word} ${i}`,...(i<=Math.max(last,1)?{open:1}:{})}))}
     fs.forEach(f=>{if(/address$/i.test(f.k)&&!/^years/i.test(f.k)&&!/city|zip/i.test(f.label)&&!fs.some(x=>x.k===f.k.replace(/address$/i,'city')))f.label+=' (include city, state, zip)'}); // the customer types the whole address in one box
     out.push({letter,title:s.title,fields:fs})}
   return out.filter(x=>x.fields.length)}
@@ -1599,7 +1600,11 @@ $('qlApply').onclick=async()=>{if(isLocked('lead'))return toast('This lead is vi
   try{const r=await fetch('/api/tracker/quote-link?lead='+encodeURIComponent('leads/'+cur.id),{credentials:'same-origin'});const j=await r.json().catch(()=>({}));
     if(!r.ok||!j.answers)throw new Error('The client’s answers weren’t found.');
     const kind=j.kind||(cur.qlink&&cur.qlink.kind)||'com',S=QL_SHEETS[kind]||QL_SHEETS.com,qs=[...(cur.files||[])].reverse().find(x=>S.re.test(x.name));let v={};if(qs)try{v=await readQsValues(qs)}catch(_){}
-    const ans=j.answers,merged={...j.values,...v,...ans};
+    const ans={...j.answers},clr=String(ans._cleared||'').split(',').filter(Boolean);delete ans._cleared;const merged={...j.values,...v,...ans};
+    // boxes the customer emptied (a driver or vehicle they removed) are emptied on the sheet, and the table rows close up so there are no gaps
+    if(clr.length){clr.forEach(k=>{merged[k]=''});S.secs().forEach(s=>{const t=s.table;if(!t)return;const cols=[...t.cols,...(t.cols2||[])].map(c=>c.k),rows=[];
+      for(let i=1;i<=t.rows;i++){const r=cols.map(c=>merged[`${t.prefix}${i}_${c}`]||'');if(r.some(x=>String(x).trim()))rows.push(r)}
+      for(let i=1;i<=t.rows;i++)cols.forEach((c,ci)=>{merged[`${t.prefix}${i}_${c}`]=rows[i-1]?rows[i-1][ci]:''})})}
     const g=k=>$(k).value.trim(),person=[g('firstName'),g('lastName')].filter(Boolean).join(' ');
     if(kind==='com'||kind==='auto')merged.client_name=merged.client_name||g('company')||person;
     if(kind==='com'){['gross_receipts','payroll'].forEach(k=>{if(ans[k])merged[k]=fmtMoney(ans[k])});QS_SECTIONS.forEach(s=>(s.bldg||[]).forEach(f=>[1,2,3].forEach(n=>{const k=`b${n}_${f.k}`;if(f.money&&ans[k])merged[k]=fmtMoney(ans[k])})))}
