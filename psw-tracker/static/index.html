@@ -411,6 +411,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
       <h3>Binding docs checklist</h3>
       <div class="mpick" id="bindList"></div>
       <div class="msg" id="bindMsg"></div>
+      <div class="row" style="margin-top:10px;align-items:center;gap:8px;justify-content:flex-start;border-top:1px solid var(--line);padding-top:10px"><button type="button" class="pri" id="ldInvOpen">Invoice</button><span class="small" id="ldInvNote"></span></div>
     </div>
 
     <div class="sec" id="fileSec">
@@ -3178,7 +3179,7 @@ $('edBody').addEventListener('input',e=>{
 /* ---------- binding docs checklist (saved on the lead as binding:{key:true | 'na'}) ---------- */
 const BIND_PAY=['Authorize pay by phone','Authorize invoice','Zelle','eCheck']; // how the insured paid PSW
 const BIND_DOCS=[['acords','ACORDs'],['supplemental','Supplemental'],['d1','D1'],['sl2','SL2'],['tria','TRIA'],['financing','Financing'],['ins_pay_psw','Ins pay to PSW'],['psw_pay_ga','PSW pay to GA']];
-function renderBind(){const b=(cur&&cur.binding)||{};
+function renderBind(){const b=(cur&&cur.binding)||{};ldInvNoteShow();
   $('bindList').innerHTML=BIND_DOCS.map(([k,l])=>{const na=b[k]==='na';return `<div class="brow${na?' isna':''}"><input type="checkbox" id="bind_${k}" data-bind="${k}"${b[k]===true?' checked':''}><button type="button" class="nab${na?' on':''}" data-na="${k}" title="Not applicable">NA</button><label for="bind_${k}">${esc(l)}</label>${k==='ins_pay_psw'?`<select data-bindhow="${k}" aria-label="How the insured paid" style="width:auto;padding:2px 6px;font-size:13px;margin:0 0 0 4px"><option value=""></option>${BIND_PAY.map(o=>`<option${b[k+'_how']===o?' selected':''}>${o}</option>`).join('')}</select>`:''}</div>`}).join('')}
 async function saveBind(k,val){const m=$('bindMsg');if(!(await ensureSaved())){renderBind();return}
   const binding={...((leads.find(l=>l.id===cur.id)||cur).binding||{}),[k]:val};
@@ -3864,7 +3865,9 @@ $('ppInv').addEventListener('focusout',e=>{const el=e.target,v=el.value.trim();i
 $('ppInvPaid').addEventListener('change',()=>{if($('ppInvPaid').value==='Paid'&&!$('ppInvPaidDate').value.trim())$('ppInvPaidDate').value=fmtDate(todayISO())});
 // the invoice opens on its own screen, like Certificates; its boxes are kept with the policy when it's saved
 // a policy can have several invoices (a new one for an endorsement, a second installment…); the one showing is edited in the boxes
-let invList=[{}],invCur=0;
+let invList=[{}],invCur=0,invMode='policy',invStash=null; // invMode 'lead': the window is editing the open lead's invoices
+const ldInvs=()=>{const l=(cur&&leads.find(x=>x.id===cur.id))||cur||{};return Array.isArray(l.invoices)?l.invoices:[]};
+function ldInvNoteShow(){const a=ldInvs();$('ldInvNote').textContent=a.length?a.map((o,i)=>invLabel(o,i)).join('  |  '):'No invoice yet.'}
 const invRead=()=>{invItemsSync();const o={};$('ppInv').querySelectorAll('[data-inv]').forEach(el=>{const v=el.value.trim();if(v)o[el.dataset.inv]=v});return o};
 // invoice line items: a description and an amount on each line; the amounts add up to the Amount due (empty: the policy's Total)
 const invItemRow=(it={})=>`<div class="invIt"><input class="itD" aria-label="Description" placeholder="Description" value="${esc(it.d||'')}"><input class="itA" aria-label="Amount due" placeholder="$0.00" inputmode="decimal" value="${esc(it.a||'')}"><button type="button" class="itX" title="Remove this item" aria-label="Remove this item">×</button></div>`;
@@ -3872,7 +3875,7 @@ function invItemsGet(){return [...$('invItems').querySelectorAll('.invIt')].map(
 function invItemsSync(){const it=invItemsGet(),ns=it.map(x=>bNum(x.a)).filter(n=>n!=null);
   $('ppInvItems').value=it.length?JSON.stringify(it):'';$('ppInvDesc').value=it.map(x=>x.d).filter(Boolean).join('\n');
   $('ppInvAmt').value=ns.length?bMoney(Math.round(ns.reduce((a,b)=>a+b,0)*100)/100):'';
-  $('invTotShow').textContent=$('ppInvAmt').value||($('ppTotal').value.trim()?$('ppTotal').value.trim()+' (policy total)':'—')}
+  $('invTotShow').textContent=$('ppInvAmt').value||(invMode!=='lead'&&$('ppTotal').value.trim()?$('ppTotal').value.trim()+' (policy total)':'—')}
 function invItemsShow(o){let it=[];try{it=JSON.parse((o||{}).invItems||'[]')}catch(_){}if(!it.length&&o&&(o.invDesc||o.invAmt))it=[{d:o.invDesc||'',a:o.invAmt||''}];
   $('invItems').innerHTML=(it.length?it:[{}]).map(invItemRow).join('');invItemsSync()}
 $('invItems').addEventListener('input',invItemsSync);
@@ -3886,29 +3889,36 @@ function invPickShow(){invList[invCur]=invRead();$('invSel').innerHTML=invList.m
 $('invSaved').addEventListener('click',e=>{const b=e.target.closest('[data-ied],[data-ipr]');if(!b)return;const i=+(b.dataset.ied??b.dataset.ipr);if(i!==invCur){$('invSel').value=i;$('invSel').onchange()}if(b.dataset.ipr!=null)$('ppInvPrint').onclick()});
 $('invSel').onchange=()=>{invList[invCur]=invRead();invCur=+$('invSel').value;invWrite(invList[invCur]);invPickShow()};
 $('invNew').onclick=()=>{invList[invCur]=invRead();invList.push({invDate:fmtDate(todayISO()),invPaid:'Unpaid'});invCur=invList.length-1;invWrite(invList[invCur]);invFillNo();invPickShow();$('ppInvNo').focus()};
-$('invDel').onclick=async()=>{const o=invRead();if(!await sure(`Delete ${invLabel(o,invCur)}? It's removed when you save the policy.`))return;
+$('invDel').onclick=async()=>{const o=invRead();if(!await sure(`Delete ${invLabel(o,invCur)}? It's removed when you save ${invMode==='lead'?'the invoice':'the policy'}.`))return;
   invList.splice(invCur,1);if(!invList.length)invList=[{}];invCur=Math.max(0,Math.min(invCur,invList.length-1));invWrite(invList[invCur]);invPickShow()};
 $('ppInv').addEventListener('change',()=>{const o=$('invSel').options[invCur];if(o)o.textContent=invLabel(invRead(),invCur)});
-function invNote(){const all=invList.map((o,i)=>i===invCur?invRead():o).filter(o=>Object.keys(o).length);
+function invNote(){if(invMode==='lead')return;const all=invList.map((o,i)=>i===invCur?invRead():o).filter(o=>Object.keys(o).length);
   $('ppInvNote').textContent=all.length?all.map((o,i)=>invLabel({...o,invAmt:o.invAmt||(all.length===1?$('ppTotal').value.trim():'')},i)).join('  |  '):'No invoice yet.'}
-function closeInv(){$('invDlg').classList.remove('on');invNote()}
+async function ldInvSave(quiet){invList[invCur]=invRead();const list=invList.filter(o=>Object.keys(o).length);
+  try{await leadsCol.doc(cur.id).update({invoices:list});cur.invoices=list;const l=leads.find(x=>x.id===cur.id);if(l)l.invoices=list;ldInvNoteShow();if(!quiet)toast('Invoice saved');return true}catch(err){toast(errText(err));return false}}
+async function closeInv(){if(invMode==='lead'){if(!(await ldInvSave(true)))return;$('invDlg').classList.remove('on');invMode='policy';if(invStash){invList=invStash.list;invCur=invStash.cur;invStash=null}return}
+  $('invDlg').classList.remove('on');invNote()}
+$('ldInvOpen').onclick=async()=>{if(!(await ensureSaved()))return;invStash={list:invList,cur:invCur};invMode='lead';
+  const a=ldInvs().map(o=>({...o}));invList=a.length?a:[{invDate:fmtDate(todayISO()),invPaid:'Unpaid'}];invCur=invList.length-1;invWrite(invList[invCur]);invFillNo();
+  $('payToList').innerHTML=`<option value="${esc(PSW_PAY)}">`;invPayShow();const l=leads.find(x=>x.id===cur.id)||cur;
+  $('invTitleH').textContent='Invoice · '+([l.company,[l.firstName,l.lastName].filter(Boolean).join(' ')].filter(Boolean)[0]||'Lead');invPickShow();$('invDlg').classList.add('on');$('ppInvNo').focus()};
 const PSW_PAY='Pacific Southwest Insurance Services',isPswPay=v=>!v.trim()||/pacific\s*southwest|^psw\b/i.test(v.trim());
 function invPayShow(){const psw=isPswPay($('ppInvPayTo').value);$('ppInvPayHow').hidden=$('ppInvPayHowL').hidden=psw;
   $('ppInvPayNote').textContent=psw?'The invoice shows Zelle or a check by email to info@pswinsurance.com, a check by mail to the office, and pay by phone at (818)701-1033.':''}
 $('ppInvPayTo').addEventListener('input',invPayShow);
 // default invoice # : first two letters of the company (or last name) + MMDDYY of the invoice date + A, B, C… so it's unique for this client
-function invDefNo(){const nm=($('clCompany').value.trim()||$('clLast').value.trim()).replace(/[^A-Za-z]/g,'').slice(0,2).toUpperCase();
+function invDefNo(){const ld=invMode==='lead'?(leads.find(x=>x.id===cur.id)||cur||{}):null,nm=(ld?String(ld.company||ld.lastName||'').trim():($('clCompany').value.trim()||$('clLast').value.trim())).replace(/[^A-Za-z]/g,'').slice(0,2).toUpperCase();
   const d=$('ppInvDate').value.trim()||fmtDate(todayISO()),m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);if(!m)return '';
   const base=nm+m[1].padStart(2,'0')+m[2].padStart(2,'0')+m[3].slice(-2),used=new Set();
   invList.forEach((o,i)=>{if(i!==invCur&&o.invNo)used.add(o.invNo.toUpperCase())});
-  [...$('polRows').rows].forEach(tr=>{if(tr===polTr)return;let x={};try{x=JSON.parse(tr.querySelector('[data-p=extra]').value||'{}')}catch(_){}[x,...(Array.isArray(x.invMore)?x.invMore:[])].forEach(o=>{if(o.invNo)used.add(String(o.invNo).toUpperCase())})});
+  if(!ld)[...$('polRows').rows].forEach(tr=>{if(tr===polTr)return;let x={};try{x=JSON.parse(tr.querySelector('[data-p=extra]').value||'{}')}catch(_){}[x,...(Array.isArray(x.invMore)?x.invMore:[])].forEach(o=>{if(o.invNo)used.add(String(o.invNo).toUpperCase())})});
   for(let c=65;c<91;c++){const n=base+String.fromCharCode(c);if(!used.has(n))return n}return base}
 function invFillNo(){if(!$('ppInvNo').value.trim()){if(!$('ppInvDate').value.trim())$('ppInvDate').value=fmtDate(todayISO());$('ppInvNo').value=invDefNo()}}
-$('ppInvOpen').onclick=()=>{invFillNo();$('payToList').innerHTML=[...new Set([PSW_PAY,$('ppCompany').value.trim(),$('ppCarrier').value.trim()].filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');invPayShow();$('invTitleH').textContent='Invoice'+($('ppNumber').value.trim()?' · Policy '+$('ppNumber').value.trim():'');ppTotal();invPickShow();$('invDlg').classList.add('on');$('ppInvNo').focus()};
-$('invClose').onclick=closeInv;$('invSave').onclick=()=>{$('ppSaveStay').onclick();invPickShow();toast('Invoice saved')};$('invDlg').addEventListener('mousedown',e=>{if(e.target===$('invDlg'))closeInv()});
-$('ppInvPrint').onclick=()=>{const g=id=>$(id).value.trim(),h=esc,name=[g('clFirst'),g('clLast')].filter(Boolean).join(' '),co=g('clCompany');
+$('ppInvOpen').onclick=()=>{invMode='policy';invFillNo();$('payToList').innerHTML=[...new Set([PSW_PAY,$('ppCompany').value.trim(),$('ppCarrier').value.trim()].filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');invPayShow();$('invTitleH').textContent='Invoice'+($('ppNumber').value.trim()?' · Policy '+$('ppNumber').value.trim():'');ppTotal();invPickShow();$('invDlg').classList.add('on');$('ppInvNo').focus()};
+$('invClose').onclick=closeInv;$('invSave').onclick=async()=>{if(invMode==='lead'){await ldInvSave();invPickShow();return}$('ppSaveStay').onclick();invPickShow();toast('Invoice saved')};$('invDlg').addEventListener('mousedown',e=>{if(e.target===$('invDlg'))closeInv()});
+$('ppInvPrint').onclick=()=>{const LD=invMode==='lead'?(leads.find(x=>x.id===cur.id)||cur||{}):null,g0=id=>$(id).value.trim(),g=id=>LD&&/^(pp(?!Inv)|cl)/.test(id)?'':g0(id),h=esc,name=LD?[LD.firstName,LD.lastName].filter(Boolean).join(' ').trim():[g('clFirst'),g('clLast')].filter(Boolean).join(' '),co=LD?String(LD.company||'').trim():g('clCompany');
   if(!g('ppInvDate'))$('ppInvDate').value=fmtDate(todayISO());
-  const fees=[['Premium',$('ppPremium').value],...[...$('ppFees').querySelectorAll('[data-f]')].filter(el=>!['policyFee','gaFee','tax','stamping'].includes(el.dataset.f)).map(el=>[el.id==='ppOther1'?($('ppOther1L').value.trim()||'Other'):el.id==='ppOther2'?($('ppOther2L').value.trim()||'Other'):$('ppFees').querySelector(`label[for=${el.id}]`).textContent,el.value])].filter(([,v])=>v.trim()).map(([l,v])=>{const n=bNum(v);return [l,n!=null?bMoney(n):v]});
+  const fees=LD?[]:[['Premium',$('ppPremium').value],...[...$('ppFees').querySelectorAll('[data-f]')].filter(el=>!['policyFee','gaFee','tax','stamping'].includes(el.dataset.f)).map(el=>[el.id==='ppOther1'?($('ppOther1L').value.trim()||'Other'):el.id==='ppOther2'?($('ppOther2L').value.trim()||'Other'):$('ppFees').querySelector(`label[for=${el.id}]`).textContent,el.value])].filter(([,v])=>v.trim()).map(([l,v])=>{const n=bNum(v);return [l,n!=null?bMoney(n):v]});
   invItemsSync();const items=invItemsGet();
   const amt=g('ppInvAmt')||g('ppTotal')||(fees[0]||[])[1]||'',paid=g('ppInvPaidAmt'),rows=items.length?items.map(it=>`<tr><td>${h(it.d)}</td><td class="r">${h(it.a)}</td></tr>`).join(''):fees.filter(([l])=>l!=='Premium').map(([l,v])=>`<tr><td>${h(l)}</td><td class="r">${h(v)}</td></tr>`).join('');
   const payTo=g('ppInvPayTo')||PSW_PAY,psw=isPswPay(payTo),isPaid=g('ppInvPaid')==='Paid',ref=[g('ppInvNo')&&'Invoice '+g('ppInvNo'),g('ppNumber')&&'Policy '+g('ppNumber')].filter(Boolean).join(', ');
@@ -3937,7 +3947,7 @@ table.l{width:100%;border-collapse:collapse;margin-top:28px}table.l th{text-alig
 <div class="ttl"><h1>INVOICE</h1>${isPaid?'<div class="badge p">PAID</div>':g('ppInvPaid')==='Partly paid'?'<div class="badge u">PARTLY PAID</div>':''}</div></div>
 ${meta?`<div class="meta">${meta}</div>`:''}
 <div class="two"><div><h3>Bill to</h3><div>${[co&&'<b>'+h(co)+'</b>',name&&h(name),...g('clAddress').split(/\n/).filter(Boolean).map(h),h([g('clCity'),[g('clState'),g('clZip')].filter(Boolean).join(' ')].filter(Boolean).join(', '))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div>
-<div><h3>Policy</h3><div>${[[g('ppLine'),g('ppCompany')||g('ppCarrier')].filter(Boolean).map(h).join(' · '),g('ppNumber')&&'Policy # '+h(g('ppNumber')),(g('ppEff')||g('ppExp'))&&'Term '+h(g('ppEff'))+' to '+h(g('ppExp'))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div></div>
+<div><h3>${LD?'For':'Policy'}</h3><div>${LD?h(LD.txLob||LD.leadType||'')||'&nbsp;':''}${LD?'':''}${[[g('ppLine'),g('ppCompany')||g('ppCarrier')].filter(Boolean).map(h).join(' · '),g('ppNumber')&&'Policy # '+h(g('ppNumber')),(g('ppEff')||g('ppExp'))&&'Term '+h(g('ppEff'))+' to '+h(g('ppExp'))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div></div>
 ${rows?`<table class="l"><tr><th>Description</th><th class="r">Amount</th></tr>${rows}</table>`:''}
 <div class="due"><div class="amt"><span>${items.length>1?'Total amount due':'Amount due'}</span><b>${h(amt)}</b></div></div>
 ${isPaid?`<div class="paidl">Paid${g('ppInvPaidDate')?' '+h(g('ppInvPaidDate')):''}${g('ppInvMethod')?' by '+h(g('ppInvMethod')):''}</div>`:paid?`<div class="paidl">Paid so far: ${h(paid)}</div>`:''}
