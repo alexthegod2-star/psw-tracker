@@ -817,7 +817,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
   <div class="row"><button class="danger" id="ppDel" style="margin-right:auto">Remove policy</button><button id="ppCancel">Cancel</button><button class="pri" id="ppSaveStay" title="Saves the policy and keeps this window open">Save policy</button><button class="pri" id="ppDone">Save/close policy</button></div>
 </div></div>
 <div class="mbg" id="invDlg" role="dialog" aria-modal="true" aria-labelledby="invTitleH" style="z-index:12"><div class="mbox" style="width:min(780px,96vw);max-height:90vh;overflow:auto">
-  <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h3 id="invTitleH" style="margin:0">Invoice</h3><button type="button" class="pri" id="ppInvPrint">Print invoice</button></div>
+  <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h3 id="invTitleH" style="margin:0">Invoice</h3><span style="display:flex;gap:6px"><button type="button" class="pri" id="ppInvPrint">Print invoice</button><button type="button" class="pri" id="ppInvFile" title="Make a PDF of this invoice and add it to the files">Save to files</button></span></div>
   <div class="row" id="invPick" style="gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><div id="invSavedWrap" style="flex:1 1 100%"><h4 style="margin:0 0 4px">Saved invoices <span class="small" style="font-weight:400">· Edit to change one, Print to print it</span></h4><ul class="files" id="invSaved" style="margin:0"></ul></div><select id="invSel" aria-label="Which invoice" hidden></select><button type="button" id="invNew">+ New invoice</button><button type="button" class="danger" id="invDel">Delete invoice</button></div>
   <section class="ppCard" id="ppInv">
     <label for="ppInvNo">Invoice #</label><input id="ppInvNo" data-inv="invNo">
@@ -3916,7 +3916,7 @@ function invDefNo(){const ld=invMode==='lead'?(leads.find(x=>x.id===cur.id)||cur
 function invFillNo(){if(!$('ppInvNo').value.trim()){if(!$('ppInvDate').value.trim())$('ppInvDate').value=fmtDate(todayISO());$('ppInvNo').value=invDefNo()}}
 $('ppInvOpen').onclick=()=>{invMode='policy';invFillNo();$('payToList').innerHTML=[...new Set([PSW_PAY,$('ppCompany').value.trim(),$('ppCarrier').value.trim()].filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');invPayShow();$('invTitleH').textContent='Invoice'+($('ppNumber').value.trim()?' · Policy '+$('ppNumber').value.trim():'');ppTotal();invPickShow();$('invDlg').classList.add('on');$('ppInvNo').focus()};
 $('invClose').onclick=closeInv;$('invSave').onclick=async()=>{if(invMode==='lead'){await ldInvSave();invPickShow();return}$('ppSaveStay').onclick();invPickShow();toast('Invoice saved')};$('invDlg').addEventListener('mousedown',e=>{if(e.target===$('invDlg'))closeInv()});
-$('ppInvPrint').onclick=()=>{const LD=invMode==='lead'?(leads.find(x=>x.id===cur.id)||cur||{}):null,g0=id=>$(id).value.trim(),g=id=>LD&&/^(pp(?!Inv)|cl)/.test(id)?'':g0(id),h=esc,name=LD?[LD.firstName,LD.lastName].filter(Boolean).join(' ').trim():[g('clFirst'),g('clLast')].filter(Boolean).join(' '),co=LD?String(LD.company||'').trim():g('clCompany');
+function invBuild(){const LD=invMode==='lead'?(leads.find(x=>x.id===cur.id)||cur||{}):null,g0=id=>$(id).value.trim(),g=id=>LD&&/^(pp(?!Inv)|cl)/.test(id)?'':g0(id),h=esc,name=LD?[LD.firstName,LD.lastName].filter(Boolean).join(' ').trim():[g('clFirst'),g('clLast')].filter(Boolean).join(' '),co=LD?String(LD.company||'').trim():g('clCompany');
   if(!g('ppInvDate'))$('ppInvDate').value=fmtDate(todayISO());
   const fees=LD?[]:[['Premium',$('ppPremium').value],...[...$('ppFees').querySelectorAll('[data-f]')].filter(el=>!['policyFee','gaFee','tax','stamping'].includes(el.dataset.f)).map(el=>[el.id==='ppOther1'?($('ppOther1L').value.trim()||'Other'):el.id==='ppOther2'?($('ppOther2L').value.trim()||'Other'):$('ppFees').querySelector(`label[for=${el.id}]`).textContent,el.value])].filter(([,v])=>v.trim()).map(([l,v])=>{const n=bNum(v);return [l,n!=null?bMoney(n):v]});
   invItemsSync();const items=invItemsGet();
@@ -3929,8 +3929,7 @@ $('ppInvPrint').onclick=()=>{const LD=invMode==='lead'?(leads.find(x=>x.id===cur
     :`<div class="opts"><div class="opt wide"><div class="ol">Pay to</div><div class="ov">${h(payTo)}</div>${g('ppInvPayHow')?`<div class="on">${h(g('ppInvPayHow')).replace(/\n/g,'<br>')}</div>`:''}${ref?`<div class="on">Reference: ${h(ref)}</div>`:''}</div></div>`;
   const meta=[['Invoice #',g('ppInvNo')],['Invoice date',g('ppInvDate')],['Due date',g('ppInvDue')]].filter(([,v])=>v).map(([l,v])=>`<div><div class="ml">${l}</div><div class="mv">${h(v)}</div></div>`).join('');
   const logo=new URL('psw-logo.png',location.href).href;
-  const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print the invoice');return}
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${h(g('ppInvNo'))}</title><style>
+  return {no:g('ppInvNo'),date:g('ppInvDate'),who:co||name,logo,html:`<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${h(g('ppInvNo'))}</title><style>
 *{box-sizing:border-box}body{font:14px/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1f2937;max-width:780px;margin:0 auto;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .band{height:8px;background:linear-gradient(90deg,#1d2a6e,#3b5bdb)}.wrap{padding:36px 44px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:24px}.brand{display:flex;gap:14px;align-items:center}.brand img{height:54px}.brand b{display:block;font-size:17px;color:#1d2a6e}.brand span{font-size:12px;color:#6b7280}
@@ -3953,7 +3952,26 @@ ${rows?`<table class="l"><tr><th>Description</th><th class="r">Amount</th></tr>$
 ${isPaid?`<div class="paidl">Paid${g('ppInvPaidDate')?' '+h(g('ppInvPaidDate')):''}${g('ppInvMethod')?' by '+h(g('ppInvMethod')):''}</div>`:paid?`<div class="paidl">Paid so far: ${h(paid)}</div>`:''}
 ${isPaid?'':`<div class="pay"><h3>How to pay</h3>${how}</div>`}
 <div class="ft"><span>Thank you for your business.</span><span>Questions? (818)701-1033</span></div></div>
-<script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);w.document.close()};
+</body></html>`}}
+$('ppInvPrint').onclick=()=>{const r=invBuild();const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print the invoice');return}
+  w.document.write(r.html.replace('</body>','<script>onload=()=>setTimeout(()=>print(),300)<\/script></body>'));w.document.close()};
+// Save to files: the same invoice page drawn into a PDF and added to the lead's (or the policy's) files
+async function invPdf(r){const fr=document.createElement('iframe');fr.style.cssText='position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0';document.body.appendChild(fr);
+  try{let html=r.html;try{const b=await (await fetch(r.logo)).blob();const du=await new Promise(res=>{const fd=new FileReader();fd.onload=()=>res(fd.result);fd.readAsDataURL(b)});html=html.split(r.logo).join(du)}catch(_){html=html.replace(/<img [^>]*>/,'')}
+    const d=fr.contentDocument;d.open();d.write(html);d.close();await new Promise(res=>setTimeout(res,150));
+    const W=816,H=Math.max(1056,d.documentElement.scrollHeight),xml=new XMLSerializer().serializeToString(d.documentElement);
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%">${xml}</foreignObject></svg>`;
+    const img=new Image();await new Promise((res,rej)=>{img.onload=res;img.onerror=()=>rej(new Error('couldn’t draw the invoice'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)});
+    await loadJs(CDN+'pdf-lib/1.17.1/pdf-lib.min.js');const pdf=await PDFLib.PDFDocument.create(),S=2,PH=1056;
+    for(let y=0;y<H-4;y+=PH){const cv=document.createElement('canvas');cv.width=W*S;cv.height=PH*S;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.scale(S,S);x.drawImage(img,0,-y);
+      const jpg=await pdf.embedJpg(await (await fetch(cv.toDataURL('image/jpeg',.92))).arrayBuffer()),pg=pdf.addPage([612,792]);pg.drawImage(jpg,{x:0,y:0,width:612,height:792})}
+    pdf.setTitle('Invoice'+(r.no?' '+r.no:''));return await pdf.save()}finally{fr.remove()}}
+$('ppInvFile').onclick=async()=>{const b=$('ppInvFile'),r=invBuild();b.disabled=true;const was=b.textContent;b.textContent='Saving…';
+  try{const name=('Invoice '+(r.no?'#'+r.no:'')+(r.who?' '+r.who:'')+(r.date&&!r.no?' '+r.date:'')).replace(/[\\/:*?"<>|#]+/g,' ').replace(/\s+/g,' ').trim()+'.pdf',f=new File([await invPdf(r)],name,{type:'application/pdf'});
+    if(invMode==='lead'){if(await uploadOne(f))toast(name+' saved to the lead’s files');else toast($('fileMsg').textContent||'Couldn’t save the invoice')}
+    else{const pid=polTr&&polTr.querySelector('[data-p=pid]').value;if(!polTr){toast('Open the policy first');return}await addClientFiles([f],pid);toast(name+' saved to the policy’s files')}}
+  catch(e){toast('Couldn’t save the invoice: '+errText(e)+'. Use Print invoice and choose Save as PDF instead.')}
+  finally{b.disabled=false;b.textContent=was}};
 // pop-up vehicles: Year keeps 4 digits, Annual miles keeps 6 digits shown as 12,000
 $('polBox').addEventListener('input',e=>{const el=e.target,m=String(el.dataset.x||'').match(/^v\d+_(year|miles)$/);if(!m)return;
   const d=el.value.replace(/\D/g,'').slice(0,m[1]==='year'?4:6);el.value=m[1]==='miles'&&d?Number(d).toLocaleString('en-US'):d});
