@@ -3183,7 +3183,7 @@ $('edBody').addEventListener('input',e=>{
 /* ---------- binding docs checklist (saved on the lead as binding:{key:true | 'na'}) ---------- */
 const BIND_PAY=['Authorize pay by phone','Authorize invoice','Zelle','eCheck']; // how the insured paid PSW
 const BIND_HOW={ins_pay_psw:BIND_PAY,financing:['GAAC','IFC','IPS']}; // the drop-down next to a checklist item: how they paid / which finance company
-const BIND_DOCS=[['company_app','Company application'],['acords','ACORDs'],['supplemental','Supplemental'],['d1','D1'],['sl2','SL2'],['tria','TRIA'],['financing','Financing'],['bind_request','Email bind request'],['ins_pay_psw','Ins pay to PSW'],['psw_pay_ga','PSW pay to GA']];
+const BIND_DOCS=[['company_app','Company application'],['acords','ACORDs'],['supplemental','Supplemental'],['d1','D1'],['sl2','SL2'],['tria','TRIA'],['financing','Financing'],['bind_request','Email bind request'],['bind_confirmed','Bind request confirmed'],['ins_pay_psw','Ins pay to PSW'],['psw_pay_ga','PSW pay to GA']];
 let polBind={};
 function renderPolBind(){const b=polBind;
   $('ppBindList').innerHTML=BIND_DOCS.map(([k,l])=>{const na=b[k]==='na';return `<div class="brow${na?' isna':''}"><input type="checkbox" id="pbind_${k}" data-pbind="${k}"${b[k]===true?' checked':''}><button type="button" class="nab${na?' on':''}" data-pna="${k}" title="Not applicable">NA</button><label for="pbind_${k}">${esc(l)}</label>${BIND_HOW[k]?`<select data-pbindhow="${k}" aria-label="${k==='financing'?'Finance company':'How the insured paid'}" style="width:auto;padding:2px 6px;font-size:13px;margin:0 0 0 4px"><option value=""></option>${BIND_HOW[k].map(o=>`<option${b[k+'_how']===o?' selected':''}>${o}</option>`).join('')}</select>`:''}</div>`}).join('')}
