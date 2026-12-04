@@ -683,7 +683,10 @@ function addFeeAt(pdfDoc,loc,fee,label,fReg,fBold,serif){
   const place=(c,w,forTotal)=>c.align==="left"?(forTotal?c.tot.x:c.feeLeft):c.align==="center"?(forTotal?c.cx:c.feeCx)-w/2:(forTotal?c.right:c.feeRight)-w;
 
   /* label position: follow the column's alignment */
-  const lefts=chain.map(l=>l.labelX).filter(v=>v!=null), rights=chain.map(l=>l.labelRight).filter(v=>v!=null);
+  /* one row whose label starts far off from the rest (a "PREMIUM:" heading on the premium row) doesn't decide the alignment */
+  let lrows=chain.filter(l=>l.labelX!=null);
+  if(lrows.length>=3){ const mid=lrows.map(l=>l.labelX).sort((p,q)=>p-q)[Math.floor(lrows.length/2)], far=lrows.reduce((a,l)=>Math.abs(l.labelX-mid)>Math.abs(a.labelX-mid)?l:a); if(Math.abs(far.labelX-mid)>20) lrows=lrows.filter(l=>l!==far); }
+  const lefts=lrows.map(l=>l.labelX), rights=lrows.map(l=>l.labelRight);
   const spread=a=>a.length?Math.max(...a)-Math.min(...a):0;
   const rightAligned=spread(rights)+0.5<spread(lefts);
   const labelItem=last.items.find(i=>i.str.trim()&&!last.amounts.includes(i));
