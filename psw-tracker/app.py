@@ -2053,8 +2053,13 @@ def text_import(since_ts):
                 text = "[Picture]" if media else "[Picture or attachment, no text]"
             with db() as c:
                 text_table(c)
-                if c.execute("SELECT 1 FROM text_log WHERE dir='in' AND (ext_id=? OR (phone=? AND text=? AND abs(at-?)<900))",
-                             (mid, ph, text, at)).fetchone():
+                had = c.execute("SELECT id,media FROM text_log WHERE dir='in' AND (ext_id=? OR (phone=? AND text=? AND abs(at-?)<900))",
+                                (mid, ph, text, at)).fetchone()
+                if had:
+                    # a text with words and a picture that came in with only the words: add the picture to it
+                    if media and not (had["media"] or "").strip():
+                        c.execute("UPDATE text_log SET media=? WHERE id=?", (json.dumps(media), had["id"]))
+                        n += 1
                     continue
                 last = c.execute("SELECT id,by_user,by_name FROM text_log WHERE phone=? AND dir='out' AND at<=? ORDER BY at DESC LIMIT 1", (ph, at)).fetchone()
                 c.execute("INSERT INTO text_log(at,dir,phone,text,ext_id,to_user,to_name,reply_to,media) VALUES(?,?,?,?,?,?,?,?,?)",
