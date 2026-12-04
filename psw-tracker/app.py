@@ -1468,7 +1468,7 @@ async def intake_fill(request: Request):
 # An agent sends the client a private link (/q/<token>) to a web copy of the lead's com quote sheet.
 # The client fills in the blanks and submits once; the answers wait on the lead, and the lead's agent gets a task.
 LINK_DAYS = 14
-QL_SHEET = {"com": "com quote sheet", "auto": "com auto quote sheet", "pauto": "personal auto quote sheet", "home": "personal home quote sheet"}
+QL_SHEET = {"com": "com quote sheet", "auto": "com auto quote sheet", "pauto": "personal auto quote sheet", "home": "personal home quote sheet", "bond": "bond quote sheet"}
 # when a customer sends back a quote link, the lead's agent gets a text with the customer's name, at the cell in their Admin row.
 # If that agent has no cell on file, it goes to this number instead (PSW_QUOTE_DONE_TEXT in .env to change it; blank to turn that off)
 QUOTE_DONE_TEXT = os.environ.get("PSW_QUOTE_DONE_TEXT", "8183229136")

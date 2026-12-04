@@ -319,7 +319,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
     <div class="drop" id="drop">
       <div class="hint"><b style="color:var(--ink)">Quick fill:</b> paste copied text here, or drop a file (PDF, picture, email, Word, Excel, text). Claude fills in the lead for you to review.</div>
       <textarea id="dropText" placeholder="Paste text from an email, web form, text message…"></textarea>
-      <div class="row" style="margin-top:8px"><button class="pri" id="fillBtn">Fill from text</button><select id="fillWhich" style="width:auto;flex:none" title="Which sheet Quick fill makes"><option value="detect">Auto-detect</option><option value="quote">Com GL/Prop quote</option><option value="auto">Com auto quote</option><option value="both">Both</option></select><label class="btn" style="margin:0;font-weight:400;color:var(--ink)">Choose file<input type="file" id="dropFile" hidden accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.csv,.eml,.docx,.xlsx,.xls,image/*,application/pdf,text/*"></label><button id="fillStop" hidden>Stop</button><div class="qsBtns"><button class="pri" id="newQs">Com GL/Prop quote</button><button class="pri" id="newAuto">Com auto quote</button><button class="pri" id="newPauto">Personal auto quote</button><button class="pri" id="newHome">Personal home quote</button></div></div>
+      <div class="row" style="margin-top:8px"><button class="pri" id="fillBtn">Fill from text</button><select id="fillWhich" style="width:auto;flex:none" title="Which sheet Quick fill makes"><option value="detect">Auto-detect</option><option value="quote">Com GL/Prop quote</option><option value="auto">Com auto quote</option><option value="both">Both</option></select><label class="btn" style="margin:0;font-weight:400;color:var(--ink)">Choose file<input type="file" id="dropFile" hidden accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.csv,.eml,.docx,.xlsx,.xls,image/*,application/pdf,text/*"></label><button id="fillStop" hidden>Stop</button><div class="qsBtns"><button class="pri" id="newQs">Com GL/Prop quote</button><button class="pri" id="newAuto">Com auto quote</button><button class="pri" id="newPauto">Personal auto quote</button><button class="pri" id="newBond" title="Contract bond (bid / performance / payment) quote sheet, with the boxes on Baker's contract bond application">Bond Per/Bid</button><button class="pri" id="newHome">Personal home quote</button></div></div>
       <label class="small" id="keepWrap" hidden style="margin-top:8px;font-weight:400;gap:6px;align-items:center"><input type="checkbox" id="keepFile" checked style="width:auto"> Attach <span id="keepName"></span> to this lead when you save</label>
       <div class="msg" id="fillMsg"></div>
       <div class="qlBox" id="qlBox" hidden><span id="qlTxt"></span><button class="pri" id="qlApply" hidden>Update quote sheet</button><div class="msg" id="qlMsg"></div></div>
@@ -1308,6 +1308,34 @@ const HOME_SECTIONS=[
  {title:'Loss history',fields:[{k:'claims',n:1,label:'Claims last 5 yrs',area:1}]},
  {title:'Notes',fields:[{k:'notes',n:1,label:'Notes',area:1}]}];
 {let c=0;HOME_SECTIONS.forEach(s=>(s.fields||[]).forEach(f=>{if(f.n)f.n=++c}))}
+// contract bond (bid / performance / payment) quote sheet: the boxes on Baker's contract bond application
+const BOND_ENTITY=['Corporation','S Corporation','LLC','Partnership','Sole Proprietorship'];
+const BOND_OWNER=n=>[{k:`bo${n}_name`,n:1,label:`Owner/officer ${n} name`,label2:'% ownership',pair:`bo${n}_pct`},{k:`bo${n}_ssn`,n:1,label:'SSN',label2:'Owns their home?',pair:`bo${n}_owns_home`,opts2:YN},
+  {k:`bo${n}_home_address`,n:1,label:'Home address'},{k:`bo${n}_spouse`,n:1,label:'Spouse name',label2:'Spouse % ownership',pair:`bo${n}_spouse_pct`},{k:`bo${n}_spouse_ssn`,n:1,label:'Spouse SSN'}];
+const BOND_EXP=(p,t)=>[{k:`${p}_owner`,n:1,label:`${t}: owner / GC`,label2:'Contract price',pair:`${p}_price`},{k:`${p}_desc`,n:1,label:'Project description',label2:'Profit',pair:`${p}_profit`},
+  {k:`${p}_contact`,n:1,label:'Contact person',label2:'Contact phone',pair:`${p}_phone`},{k:`${p}_email`,n:1,label:'Contact email'}];
+const BOND_SECTIONS=[
+ {title:'Lead',fields:[{k:'lead_date',label:'Lead Date'},{k:'lead_source',label:'Lead Source',opts:LEAD_SOURCES}]},
+ {title:'Contractor',fields:[{k:'client_name',n:1,label:'Company / applicant name',label2:'Entity type',pair:'entity_type',opts2:BOND_ENTITY},{k:'contact_name',n:1,label:'Contact name'},{k:'address',n:1,label:'Business address (street, city, state, zip)'},
+   {k:'phone',n:1,label:'Phone',label2:'Email',pair:'email'},{k:'specialty',n:1,label:'Construction specialty',label2:'Year business started',pair:'year_started'},
+   {k:'largest_3yr_price',n:1,label:'Largest job last 3 yrs: price',label2:'That job: description',pair:'largest_3yr_desc'},{k:'unfinished_bonded',n:1,label:'Unfinished bonded jobs elsewhere?',opts:YN},
+   {k:'unfinished_explain',n:1,label:'Explain the unfinished bonded jobs',area:1},{k:'operations',n:1,label:'Description of operations',area:1}]},
+ {title:'Owner / officer 1',fields:BOND_OWNER(1)},
+ {title:'Owner / officer 2',fields:BOND_OWNER(2)},
+ {title:'Background',fields:[{k:'bankruptcy',n:1,label:'Failed in business or bankruptcy?',label2:'Failed to complete a job / paid surety claim?',pair:'paid_claim',opts:YN,opts2:YN},
+   {k:'litigation',n:1,label:'Litigation or delinquent payroll?',label2:'Tax liens in last 3 yrs?',pair:'tax_liens',opts:YN,opts2:YN},{k:'bonded_before',n:1,label:'Bonded in the past?',label2:'Prior surety',pair:'prior_surety',opts:YN},
+   {k:'explain_yes',n:1,label:'Explain all Yes answers',area:1}]},
+ {title:'Project',fields:[{k:'prequal_only',n:1,label:'Prequalification only (no bond now)?',opts:YN},{k:'obligee',n:1,label:'Owner / obligee (needs the bond)'},{k:'project_location',n:1,label:'Project description / location'},
+   {k:'bid_date',n:1,label:'Bid date',label2:'Bid bond amount or %',pair:'bid_bond'},{k:'perf_bond',n:1,label:'Perf / payment bond amount or %',label2:'Estimated bid / contract price',pair:'est_price'},
+   {k:'start_date',n:1,label:'Start date',label2:'Completion date',pair:'completion_date'},{k:'maintenance_term',n:1,label:'Maintenance term',label2:'Liquidated penalties',pair:'liquidated'},
+   {k:'work_on_hand',n:1,label:'Work on hand cost (w/o this job)',label2:'Bid secured by',pair:'bid_secured_by',opts2:['Check','Bond','Negotiated']},
+   {k:'bid_result1',n:1,label:'Bid results (if already bid) 1',label2:'Bid result 2',pair:'bid_result2'},{k:'bid_result3',n:1,label:'Bid result 3'}]},
+ {title:'Financial',fields:[{k:'line_of_credit',n:1,label:'Formal bank line of credit?',label2:'Line of credit amount',pair:'loc_amount',opts:YN},{k:'loc_borrowed',n:1,label:'Amount currently borrowed'}]},
+ {title:'Experience',fields:[...BOND_EXP('exp_done','Largest completed (3 yrs)'),...BOND_EXP('exp_now','Largest underway now')]},
+ {title:'Authorized signer',fields:[{k:'signer_name',n:1,label:'Person authorized to sign (print name)',label2:'Title',pair:'signer_title'}]},
+ {title:'Notes',fields:[{k:'notes',n:1,label:'Notes',area:1}]}];
+{let c=0;BOND_SECTIONS.forEach(s=>(s.fields||[]).forEach(f=>{if(f.n)f.n=++c}))}
+
 {let c=0;AUTO_SECTIONS.forEach(s=>(s.fields||[]).forEach(f=>{if(f.n)f.n=++c}))} // same on the com auto sheet, so moving a box keeps the numbers in order
 const AUTO_KEYS=[];
 AUTO_SECTIONS.forEach(s=>{(s.fields||[]).forEach(f=>{(f.also||[]).forEach(a=>AUTO_KEYS.push([a.k,a.label+(a.opts?' ('+a.opts.join(' or ')+')':'')]));f.pair==='owner_last'?AUTO_KEYS.push([f.k,'Owner first name'],[f.pair,'Owner last name']):f.pair==='exp_date'?AUTO_KEYS.push([f.k,'EFF Date (MM/DD/YYYY)'],[f.pair,'EXP Date (MM/DD/YYYY)']):AUTO_KEYS.push([f.k,f.label+(f.k==='entity_type'?' (Individual, Corporation, Partnership or LLC)':/date|dob/.test(f.k)?' (MM/DD/YYYY)':f.k==='client_note'?' (website)':f.k==='client_name'?' (business name)':f.k==='garaging_address'?' (where the vehicles are kept)':'')])});
@@ -1354,7 +1382,7 @@ async function newSheet(kind){
   const m=$('fillMsg');m.className='msg';
   if(!assets){m.className='msg err';m.textContent='You have view-only access, so you can’t add files.';return}
   if(!(await ensureSaved()))return;
-  const auto=kind==='auto',suffix=auto?' com auto quote sheet.pdf':kind==='pauto'?' personal auto quote sheet.pdf':kind==='home'?' personal home quote sheet.pdf':' com quote sheet.pdf';
+  const auto=kind==='auto',suffix=auto?' com auto quote sheet.pdf':kind==='pauto'?' personal auto quote sheet.pdf':kind==='home'?' personal home quote sheet.pdf':kind==='bond'?' bond quote sheet.pdf':' com quote sheet.pdf';
   const fresh=leads.find(l=>l.id===cur.id)||cur;
   const have=[...(fresh.files||[])].reverse().find(x=>x.name.toLowerCase().endsWith(suffix));
   if(have&&kind==='home'&&await upgradeHome(have)){m.className='msg ok';m.textContent=`${have.name} was updated to the new layout with everything already filled in. Opening it.`;const f=(cur.files||[]).find(x=>x.name===have.name);if(f)openEditor(f);return}
@@ -1366,11 +1394,12 @@ async function newSheet(kind){
   v.lead_date=mdy(ld);v.eff_date=mdy(eff);v.exp_date=mdy(new Date(eff.getFullYear()+1,eff.getMonth(),eff.getDate()));
   if(auto){v.owner_first=$('firstName').value.trim();v.owner_last=$('lastName').value.trim()}
   if(kind==='pauto'){const f=$('firstName').value.trim(),l=$('lastName').value.trim();Object.assign(v,{ins_first:f,ins_last:l,d1_first:f,d1_last:l,d1_rel:'Self'})}
+  if(kind==='bond')v.bid_bond='10%';
   if(kind==='home'){v.client_name=person||v.client_name;Object.assign(v,{ins_first:$('firstName').value.trim(),ins_last:$('lastName').value.trim(),form_type:'HO-3',occupancy:'Owner',heating_type:'Central gas',siding:'Stucco',smoke:'Yes',deadbolts:'Yes',hydrant_ft:'100',station_mi:'1.5'});HOME_YN.forEach(k=>v[k]='No');v.rc_contents='Yes'}
   const name=`${(v.client_name||'New client').replace(/[^A-Za-z0-9 -]+/g,'').replace(/\s+/g,' ').trim()}${suffix}`;
-  const b=$(auto?'newAuto':kind==='pauto'?'newPauto':kind==='home'?'newHome':'newQs');b.disabled=true;m.textContent=`Making ${name}…`;
+  const b=$(auto?'newAuto':kind==='pauto'?'newPauto':kind==='home'?'newHome':kind==='bond'?'newBond':'newQs');b.disabled=true;m.textContent=`Making ${name}…`;
   try{
-    const bytes=auto?await buildQuotePdf(v,AUTO_SECTIONS,'PACIFIC SOUTHWEST INSURANCE COMMERCIAL AUTO QUOTE SHEET','psw-auto-quote-sheet'):kind==='pauto'?await buildQuotePdf(v,PAUTO_SECTIONS,'PACIFIC SOUTHWEST INSURANCE PERSONAL AUTO QUOTE SHEET','psw-pauto-quote-sheet'):kind==='home'?await buildQuotePdf(v,HOME_SECTIONS,'PACIFIC SOUTHWEST INSURANCE PERSONAL HOME QUOTE SHEET','psw-home-quote-sheet'):await buildQuotePdf(v);
+    const bytes=auto?await buildQuotePdf(v,AUTO_SECTIONS,'PACIFIC SOUTHWEST INSURANCE COMMERCIAL AUTO QUOTE SHEET','psw-auto-quote-sheet'):kind==='pauto'?await buildQuotePdf(v,PAUTO_SECTIONS,'PACIFIC SOUTHWEST INSURANCE PERSONAL AUTO QUOTE SHEET','psw-pauto-quote-sheet'):kind==='home'?await buildQuotePdf(v,HOME_SECTIONS,'PACIFIC SOUTHWEST INSURANCE PERSONAL HOME QUOTE SHEET','psw-home-quote-sheet'):kind==='bond'?await buildQuotePdf(v,BOND_SECTIONS,'PACIFIC SOUTHWEST INSURANCE CONTRACT BOND QUOTE SHEET','psw-bond-quote-sheet'):await buildQuotePdf(v);
     if(await uploadOne(new File([bytes],name,{type:'application/pdf'}))){
       const f=(cur.files||[]).find(x=>x.name===name);m.className='msg ok';m.textContent=`${name} is attached. Fill it in, then hit Save to lead.`;if(f)openEditor(f)}
     else{m.className='msg err';m.textContent=$('fileMsg').textContent}
@@ -1411,7 +1440,7 @@ function codeOnly(sel){const o=[...sel.options].filter(x=>x.value);if(!o.length|
   const full=()=>o.forEach(x=>{x.text=x.dataset.full});short();
   sel.addEventListener('mousedown',full);sel.addEventListener('focus',full);sel.addEventListener('change',short);sel.addEventListener('blur',short)}
 function sheetValues(doc){const v={};for(const fl of doc.getForm().getFields())if(fl instanceof PDFLib.PDFTextField){const t=fl.getText();if(t)v[fl.getName().replace(/^f_/,'')]=t}else if(fl instanceof PDFLib.PDFDropdown){const t=fl.getSelected()[0];if(t)v[fl.getName().replace(/^f_/,'')]=t}else if(fl instanceof PDFLib.PDFRadioGroup){const t=fl.getSelected();if(t)v[fl.getName().replace(/^f_/,'')]=t}else if(fl instanceof PDFLib.PDFCheckBox){if(fl.isChecked())v[fl.getName()]='Yes'}return v}
-const isQuoteSheet=n=>/ (com auto|com|personal auto|personal home) quote sheet\.pdf$/i.test(n); // no free-text notes on PSW quote sheets
+const isQuoteSheet=n=>/ (com auto|com|personal auto|personal home|bond) quote sheet\.pdf$/i.test(n); // no free-text notes on PSW quote sheets
 const sheetKind=n=>/ com auto quote sheet\.pdf$/i.test(n)?'auto':/ com quote sheet\.pdf$/i.test(n)?'qs':'';
 // an older personal home sheet is rebuilt on the current layout, keeping everything filled in (true when it was)
 async function upgradeHome(have){try{await loadJs(CDN+'pdf-lib/1.17.1/pdf-lib.min.js');const d=await PDFLib.PDFDocument.load(await fileBytes(have));
@@ -1445,7 +1474,7 @@ async function upgradeAuto(f){
   }catch(e){return false}
 }
 
-$('newQs').onclick=()=>newSheet('qs');$('newAuto').onclick=()=>newSheet('auto');$('newPauto').onclick=()=>newSheet('pauto');$('newHome').onclick=()=>newSheet('home');
+$('newQs').onclick=()=>newSheet('qs');$('newAuto').onclick=()=>newSheet('auto');$('newPauto').onclick=()=>newSheet('pauto');$('newHome').onclick=()=>newSheet('home');$('newBond').onclick=()=>newSheet('bond');
 
 // Build "<client> com quote sheet.pdf" from what was pasted, and attach it to the lead (now if saved, else on Save)
 async function makeQuoteSheet(q){
@@ -1534,9 +1563,10 @@ const QL_SHEETS={
   com:{re:/ com quote sheet\.pdf$/i,name:'com quote sheet',what:'business insurance quote',secs:()=>QS_SECTIONS,build:v=>buildQuotePdf(v)},
   auto:{re:/ com auto quote sheet\.pdf$/i,name:'com auto quote sheet',what:'commercial auto quote',secs:()=>AUTO_SECTIONS,build:v=>buildQuotePdf(v,AUTO_SECTIONS,'PACIFIC SOUTHWEST INSURANCE COMMERCIAL AUTO QUOTE SHEET','psw-auto-quote-sheet')},
   pauto:{re:/ personal auto quote sheet\.pdf$/i,name:'personal auto quote sheet',what:'auto insurance quote',secs:()=>PAUTO_SECTIONS,build:v=>buildQuotePdf(v,PAUTO_SECTIONS,'PACIFIC SOUTHWEST INSURANCE PERSONAL AUTO QUOTE SHEET','psw-pauto-quote-sheet')},
+  bond:{re:/ bond quote sheet\.pdf$/i,name:'bond quote sheet',what:'contract bond',secs:()=>BOND_SECTIONS,build:v=>buildQuotePdf(v,BOND_SECTIONS,'PACIFIC SOUTHWEST INSURANCE CONTRACT BOND QUOTE SHEET','psw-bond-quote-sheet')},
   home:{re:/ personal home quote sheet\.pdf$/i,name:'personal home quote sheet',what:'home insurance quote',secs:()=>HOME_SECTIONS,build:v=>buildQuotePdf(v,HOME_SECTIONS,'PACIFIC SOUTHWEST INSURANCE PERSONAL HOME QUOTE SHEET','psw-home-quote-sheet')}};
 const qlKindOf=n=>Object.keys(QL_SHEETS).find(k=>QL_SHEETS[k].re.test(n||''))||'';
-const QL_OFFICE=new Set(['lead_date','lead_source','exp_date','tax_id','owner_ssn']);
+const QL_OFFICE=new Set(['lead_date','lead_source','exp_date','tax_id','owner_ssn','bo1_ssn','bo1_spouse_ssn','bo2_ssn','bo2_spouse_ssn']); // SSNs never go out on a link
 const QL_OFFICE_COLS=new Set(['v_gvw']); // table columns the customer doesn't see (vehicle GVW) // office-only boxes never go to the customer
 // the sheet's sections as the web form: [{letter,title,fields:[{k,label,type,opts}]}]; tables send their filled rows plus two blank ones
 function qlSheetForm(kind,v){const out=[];let n=0;
@@ -2308,7 +2338,7 @@ async function uploadOne(f){
   if(type==='application/pdf'&&!head.startsWith('%PDF')){m.className='msg err';m.textContent=`${f.name} isn’t a real PDF (it starts with “${head}”), so it can’t be stored.`;return false}
   try{const r=await storeBytes(buf,type);
     const fresh=leads.find(l=>l.id===cur.id)||cur,entry={id:r.id,name:f.name,type,size:r.sizeBytes,...(r.enc?{enc:r.enc}:{}),at:new Date().toISOString(),...(me?{by:me}:{})};
-    const old=/ (com quote sheet|com auto quote sheet|personal auto quote sheet|personal home quote sheet|125|126|125 126|125 126 140|130|140|80)\.pdf$/i.test(f.name)?(fresh.files||[]).find(x=>x.name===f.name):null; // a new quote sheet replaces the old one
+    const old=/ (com quote sheet|com auto quote sheet|personal auto quote sheet|personal home quote sheet|bond quote sheet|125|126|125 126|125 126 140|130|140|80)\.pdf$/i.test(f.name)?(fresh.files||[]).find(x=>x.name===f.name):null; // a new quote sheet replaces the old one
     const files=old?(fresh.files||[]).map(x=>x===old?entry:x):[...(fresh.files||[]),entry];
     await leadsCol.doc(cur.id).update({files});cur.files=files;renderFiles();m.className='msg ok';m.textContent=old?`${f.name} updated.`:`${f.name} attached.`;
     if(old){try{await assets.delete(old.id)}catch(_){}}
