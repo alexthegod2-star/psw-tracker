@@ -1121,6 +1121,7 @@ const mdy=d=>`${pad(d.getMonth()+1)}/${pad(d.getDate())}/${d.getFullYear()}`;
 function parseMdy(v){const m=String(v||'').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/);
   if(m){const y=m[3].length===2?2000+ +m[3]:+m[3];const d=new Date(y,m[1]-1,+m[2]);return d.getMonth()===m[1]-1?d:null}
   const iso=String(v||'').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);return iso?new Date(+iso[1],iso[2]-1,+iso[3]):null}
+function qsDollars(v){const t=String(v||'').trim();return /^\$?\s*[\d,]+(?:\.\d*)?\s*(?:k|m)?$/i.test(t)&&/\d/.test(t)?fmtMoney(t):t} // plain amounts only: "20%" or "none" stay as typed
 function fmtMoney(v){const m=String(v).trim().match(/^\$?\s*(\d[\d,]*(?:\.\d+)?|\.\d+)\s*(k|m|mil|million|thousand)?\b\.?(.*)$/i);if(!m)return String(v).trim();
   let n=parseFloat(m[1].replace(/,/g,''));const u=(m[2]||'').toLowerCase();if(u==='k'||u==='thousand')n*=1e3;else if(u)n*=1e6;const rest=m[3].trim();return '$'+Math.round(n).toLocaleString('en-US')+(rest?' '+rest:'')}
 const AGENCY_CONTACT='info@pswinsurance.com   |   (818) 701-1033';
@@ -1488,7 +1489,7 @@ async function makeQuoteSheet(q){
     const ld=parseMdy(v.lead_date)||parseMdy($('leadDate').value)||new Date();v.lead_date=mdy(ld);
     let eff=/^\s*(asap|now|today)?\s*$/i.test(v.eff_date||'')?new Date():parseMdy(v.eff_date);
     if(eff){v.eff_date=mdy(eff);if(!parseMdy(v.exp_date))v.exp_date=mdy(new Date(eff.getFullYear()+1,eff.getMonth(),eff.getDate()))}
-    ['gross_receipts','payroll'].forEach(k=>{if(v[k])v[k]=fmtMoney(v[k])});
+    ['gross_receipts','payroll','subout'].forEach(k=>{if(v[k])v[k]=qsDollars(v[k])});
     QS_SECTIONS.forEach(s=>(s.bldg||[]).forEach(f=>f.money&&[1,2,3].forEach(b=>{const k=`b${b}_${f.k}`;if(v[k])v[k]=fmtMoney(v[k])})));
     const bytes=await buildQuotePdf(v);
     const name=`${(v.client_name||'New client').replace(/[^A-Za-z0-9 -]+/g,'').replace(/\s+/g,' ').trim()} com quote sheet.pdf`;
@@ -1647,7 +1648,7 @@ $('qlApply').onclick=async()=>{if(isLocked('lead'))return toast('This lead is vi
       for(let i=1;i<=t.rows;i++)cols.forEach((c,ci)=>{merged[`${t.prefix}${i}_${c}`]=rows[i-1]?rows[i-1][ci]:''})})}
     const g=k=>$(k).value.trim(),person=[g('firstName'),g('lastName')].filter(Boolean).join(' ');
     if(kind==='com'||kind==='auto')merged.client_name=merged.client_name||g('company')||person;
-    if(kind==='com'){['gross_receipts','payroll'].forEach(k=>{if(ans[k])merged[k]=fmtMoney(ans[k])});QS_SECTIONS.forEach(s=>(s.bldg||[]).forEach(f=>[1,2,3].forEach(n=>{const k=`b${n}_${f.k}`;if(f.money&&ans[k])merged[k]=fmtMoney(ans[k])})))}
+    if(kind==='com'){['gross_receipts','payroll','subout'].forEach(k=>{if(ans[k])merged[k]=qsDollars(ans[k])});QS_SECTIONS.forEach(s=>(s.bldg||[]).forEach(f=>[1,2,3].forEach(n=>{const k=`b${n}_${f.k}`;if(f.money&&ans[k])merged[k]=fmtMoney(ans[k])})))}
     const bytes=await S.build(merged),name=qs?qs.name:`${String(merged.client_name||g('company')||person||'New client').replace(/[^A-Za-z0-9 -]+/g,'').replace(/\s+/g,' ').trim()} ${S.name}.pdf`;
     if((await uploadOne(new File([bytes],name,{type:'application/pdf'})))!==true)throw new Error('The new quote sheet couldn’t be attached (see Files below).');
     // empty lead boxes take the client's answers too
@@ -2414,6 +2415,9 @@ async function openEditor(f,opt){
         // quote sheets: VINs, sex, marital status and license state turn to capitals when you leave the box
         if(isQuoteSheet(f.name))anns.forEach(a=>{if(!/(?:^|_)(?:vin|sex|mar|marital|dl_state)$/.test(a.fieldName||''))return;const el=edInput(a.id);if(!el||el.tagName==='SELECT')return;
           el.addEventListener('blur',()=>{const x=el.value.toUpperCase();if(x!==el.value){el.value=x;ed.pdf.annotationStorage.setValue(a.id,{value:x})}})});
+        // com quote sheet: Gross Rec, Payroll and Subout show as whole dollars ($125,000) when you leave the box, and old ones are fixed on open
+        if(/ com quote sheet\.pdf$/i.test(f.name))anns.forEach(a=>{if(!/(?:^|_)(?:gross_receipts|payroll|subout)$/.test(a.fieldName||''))return;const el=edInput(a.id);if(!el||el.tagName==='SELECT')return;
+          const fix=()=>{const x=qsDollars(el.value);if(x!==el.value){el.value=x;ed.pdf.annotationStorage.setValue(a.id,{value:x})}};fix();el.addEventListener('blur',fix)});
         if(/ personal home quote sheet\.pdf$/i.test(f.name)){homeCalc(al);homeSame(al)}
         // home: ticking ISAOA/ATIMA under a mortgagee types it into that mortgagee's Name line 2 (unticking takes it back out); a box ticked earlier fills in on open
         if(/ personal home quote sheet\.pdf$/i.test(f.name))['1','2'].forEach(n=>{const cb=anns.find(a=>a.fieldName===`mg${n}_isaoa`),tx=anns.find(a=>a.fieldName===`mg${n}_name2`),ce=cb&&edInput(cb.id),te=tx&&edInput(tx.id);if(!ce||!te)return;
