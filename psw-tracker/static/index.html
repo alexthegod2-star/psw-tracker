@@ -412,7 +412,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
       <div class="mpick" id="bindList"></div>
       <label for="bindNotes" style="margin-top:8px">Binding notes</label><textarea id="bindNotes" rows="3" placeholder="Notes about binding this lead"></textarea>
       <div class="msg" id="bindMsg"></div>
-      <div class="row" style="margin-top:10px;align-items:center;gap:8px;justify-content:flex-start;border-top:1px solid var(--line);padding-top:10px"><button type="button" class="pri" id="ldInvOpen">Invoice</button><span class="small" id="ldInvNote"></span></div>
+      <div class="row" style="margin-top:10px;align-items:center;gap:8px;justify-content:flex-start;border-top:1px solid var(--line);padding-top:10px"><button type="button" class="pri" id="ldInvOpen">Invoice</button><button type="button" class="pri" id="ldIfcOpen" title="Get a premium finance quote from IFC for this lead">IFC finance quote</button><span class="small" id="ldInvNote"></span></div>
     </div>
 
     <div class="sec" id="fileSec">
@@ -4410,6 +4410,35 @@ $('ppIfcQuote').onclick=async()=>{const b=$('ppIfcQuote'),m=$('finReadMsg'),v=id
     m.className='msg ok';m.textContent=`IFC quote #${q.QuoteNumber||'?'}: down ${mo(q.DownPayment)}, ${q.NumberOfInstallments||'?'} payments of ${mo(q.InstallmentAmount)}. Amount financed ${mo(q.AmountFinanced)}, finance charge ${mo(q.FinanceCharge)}${q.APR?', APR '+(+q.APR).toFixed(2)+'%':''}. Save the policy to keep it.`}
   catch(e){m.className='msg err';m.textContent='Couldn’t reach the server: '+(e.message||e)}finally{b.disabled=false}};
 $('ppFinCo').addEventListener('input',fillBtn);
+async function ifcAsk(body){const r=await fetch('/api/ifc/quote',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.detail==='ifc_off'?'IFC isn’t set up yet: add the IFC secrets in GitHub and run the deploy.':errText({code:j.detail}));if(!j.ok)throw new Error('IFC: '+((j.errors||[]).join(' · ')||'they didn’t return a quote'));return j.quote}
+const ifcCov=line=>{line=String(line||'').toLowerCase();return IFC_COVERAGE[line]||Object.entries(IFC_COVERAGE).find(([k])=>line.includes(k))?.[1]||line.toUpperCase()};
+// Lead: IFC finance quote before there's a policy. Client details come from the lead and its newest quote sheet; type the premium and fees
+$('ldIfcOpen').onclick=async()=>{let d=$('ifcDlg');const F=[['name1','Name (borrower)','full'],['address','Street address','full'],['city','City'],['state','State'],['zip','Zip'],['phone','Phone'],['email','Email','full'],
+    ['line','Line of business'],['eff','Eff date'],['term','Term (months)'],['carrier','Company'],['ga','GA'],['premium','Premium'],['financed','Tax + stamping fee (financed)'],['earned','Policy, GA & other fees (earned)'],['broker','PSW fee'],['com','Commission %']];
+  if(!d){d=document.createElement('div');d.className='mbg';d.id='ifcDlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
+    d.innerHTML=`<div class="mbox" style="width:min(640px,96vw)"><h3 style="margin:0 0 10px">IFC finance quote</h3><div class="grid">${F.map(([k,l,w])=>`<div${w?' class="full"':''}><label for="ifc_${k}">${l}</label><input id="ifc_${k}"${/premium|financed|earned|broker/.test(k)?' inputmode="decimal" placeholder="$"':''}></div>`).join('')}</div>
+      <div class="msg" id="ifcMsg"></div><div class="row"><button type="button" id="ifcCopy" hidden>Copy quote</button><button type="button" id="ifcClose">Close</button><button type="button" class="pri" id="ifcGo">Get IFC quote</button></div></div>`;
+    document.body.appendChild(d);$('ifcClose').onclick=()=>d.classList.remove('on');d.addEventListener('mousedown',e=>{if(e.target===d)d.classList.remove('on')});
+    $('ifcCopy').onclick=()=>{navigator.clipboard.writeText($('ifcMsg').dataset.copy||'').then(()=>toast('Quote copied'),()=>toast('Couldn’t copy'))};
+    $('ifcGo').onclick=async()=>{const v=k=>$('ifc_'+k).value.trim(),n=k=>{const y=bNum(v(k));return y!=null?y.toFixed(2):'0'},m=$('ifcMsg'),b=$('ifcGo');
+      if(!v('name1')||!bNum(v('premium'))){m.className='msg err';m.textContent='Fill in the name and the premium.';return}
+      const ga=v('ga'),body={customer:{name1:v('name1'),address:v('address'),city:v('city'),state:v('state'),zip:v('zip'),email:v('email'),phone:v('phone').replace(/\D/g,'').slice(-10)},
+        policy:{number:'TBI',eff:v('eff'),coverage:ifcCov(v('line')),term:v('term')||'12',carrier:v('carrier'),ga:/^n\/?a$/i.test(ga)?'':ga,premium:n('premium'),financed:n('financed'),earned:n('earned'),com:v('com').replace(/[^\d.]/g,'')},brokerFee:n('broker')};
+      b.disabled=true;$('ifcCopy').hidden=true;m.className='msg';m.textContent='Getting a quote from IFC…';
+      try{const q=await ifcAsk(body),mo=x=>{const y=bNum(x);return y!=null?bMoney(y):'?'};
+        const t=`IFC quote #${q.QuoteNumber||'?'}: down payment ${mo(q.DownPayment)}, ${q.NumberOfInstallments||'?'} monthly payments of ${mo(q.InstallmentAmount)}. Amount financed ${mo(q.AmountFinanced)}, finance charge ${mo(q.FinanceCharge)}${q.APR?', APR '+(+q.APR).toFixed(2)+'%':''}.`;
+        m.className='msg ok';m.textContent=t;m.dataset.copy=t;$('ifcCopy').hidden=false}
+      catch(e){m.className='msg err';m.textContent=e.message||String(e)}finally{b.disabled=false}}}
+  const L=leads.find(x=>x.id===(cur&&cur.id))||cur||{},val=id=>($(id)&&$(id).value||'').trim(),set=(k,x)=>{$('ifc_'+k).value=x||''};
+  F.forEach(([k])=>set(k,''));$('ifcMsg').textContent='';$('ifcCopy').hidden=true;
+  set('name1',val('company')||[val('firstName'),val('lastName')].filter(Boolean).join(' '));set('phone',val('workPhone')||val('phone'));set('email',val('email'));set('term','12');
+  // the newest quote sheet on the lead fills the address, line and eff date
+  try{const qs=((cur&&cur.files)||[]).filter(f=>isQuoteSheet(f.name)).sort((a,b)=>{const t=f=>+new Date(f.editedAt||f.at||0)||0;return t(b)-t(a)})[0];
+    if(qs){await loadJs(CDN+'pdf-lib/1.17.1/pdf-lib.min.js');const sv=sheetValues(await PDFLib.PDFDocument.load(await fileBytes(qs))),a=sv.mailing_address||sv.property_address||sv.garaging_address||sv.address||'';
+      const am=/^(.*?),\s*([^,]+?),?\s+([A-Za-z]{2})\.?\s+(\d{5})/.exec(a);if(am){set('address',am[1]);set('city',am[2]);set('state',am[3].toUpperCase());set('zip',am[4])}else set('address',a);
+      if(sv.line_of_business)set('line',sv.line_of_business);else if(/auto/i.test(qs.name))set('line','Commercial auto');if(sv.eff_date)set('eff',sv.eff_date);if(sv.client_name)set('name1',sv.client_name)}}catch(_){}
+  d.classList.add('on');$('ifc_premium').focus()};
 function fillHelp(){let d=$('fillDlg');if(!d){d=document.createElement('div');d.className='mbg';d.id='fillDlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
   d.innerHTML=`<div class="mbox" style="width:min(560px,96vw)"><h3 style="margin:0 0 8px">PSW Fill: one-time setup</h3>
   <div class="small" style="font-size:14px;line-height:1.5">1. Show your bookmarks bar: <b>Ctrl+Shift+B</b> (Mac: Cmd+Shift+B).<br>2. Drag this button onto the bookmarks bar:<br>
