@@ -2197,6 +2197,14 @@ def ifc_cfg():
     return parts if parts[0] and parts[1] and parts[2] else None
 
 
+# IFC's ImportQuote fields the IFC box sends, with IFC's length limits
+IFC_CUSTOMER = [("Name_1", 40), ("Name_2", 40), ("Name_3", 40), ("Address_Line_1", 40), ("Address_Line_2", 40), ("City", 40), ("Region", 2),
+                ("Postal_Code", 15), ("Main_Phone", 15), ("E-Mail", 20), ("Tax_Id", 10), ("Drivers_License", 10), ("Quote_Profile", 40), ("Is_Renewal", 15)]
+IFC_POLICY = [("Policy_Number", 40), ("Coverage_Code", 40), ("Effective_Date", 10), ("Policy_Term", 5), ("Days_To_Cancel", 40),
+              ("Carrier_Code", 15), ("Carrier_Name", 50), ("Carrier_Address", 40), ("Carrier_City", 40), ("Carrier_Region", 2), ("Carrier_Postal_Code", 15), ("Carrier_Phone", 15),
+              ("GA_Code", 15), ("GA_Name", 50), ("Premium", 15), ("Earned_Taxes_Fees", 15), ("Financed_Taxes_Fees", 15),
+              ("Return_Method", 20), ("Minimum_Earned_Premium_Percent", 10), ("Commission_Percent", 10), ("Is_Assigned_Risk", 5), ("Is_Auditable", 5), ("Is_Filing", 5)]
+IFC_TERMS = [("Rate_Chart", 15), ("Earned_Broker_Fee", 15), ("Financed_Broker_Fee", 15), ("Down_Payment_Amount", 15), ("Number_Of_Installments", 5)]
 IFC_URL = "https://www.pbsnetaccess.com/ExternalServices/WS/Common/AccountServices.svc/Rest/PBSAPI"
 
 
@@ -2234,22 +2242,28 @@ async def ifc_quote(request: Request):
         err(404, "ifc_off")
     user, pw, portfolio, agent = cfg
     b = await request.json()
-    cu, po = b.get("customer") or {}, b.get("policy") or {}
-    s = lambda v, n: str(v or "").strip()[:n]
-    customer = {"@Quoting_For": agent, "@Name_1": s(cu.get("name1"), 40), "@Name_2": s(cu.get("name2"), 40), "@Name_3": "",
-                "@Address_Line_1": s(cu.get("address"), 40), "@Address_Line_2": "", "@Address_Line_3": "",
-                "@City": s(cu.get("city"), 40), "@Region": s(cu.get("state"), 2).upper(), "@Country": "US",
-                "@Postal_Code": s(cu.get("zip"), 15), "@Address_IsMailing": "true", "@E-Mail": s(cu.get("email"), 20) if len(str(cu.get("email") or "")) <= 20 else "",
-                "@Main_Phone": s(cu.get("phone"), 15), "@Agent_Code": agent, "@Quote_Profile": "Commercial", "@Is_Renewal": "New"}
-    policy = {"@Policy_Number": s(po.get("number"), 40) or "TBI", "@Effective_Date": s(po.get("eff"), 10), "@Coverage_Code": s(po.get("coverage"), 40),
-              "@Policy_Term": s(po.get("term"), 5) or "12", "@Carrier_Code": "", "@Carrier_Name": s(po.get("carrier"), 50), "@GA_Name": s(po.get("ga"), 50),
-              "@Premium": s(po.get("premium"), 15), "@Earned_Taxes_Fees": s(po.get("earned"), 15) or "0", "@Financed_Taxes_Fees": s(po.get("financed"), 15) or "0",
-              "@Commission_Percent": s(po.get("com"), 10)}
+    f = b.get("fields") or {}
+    val = lambda k, n=40: str(f.get(k) or "").strip()[:n]
+    customer = {"@Quoting_For": agent, "@Agent_Code": agent, "@Country": "US", "@Address_IsMailing": "true"}
+    for k, n in IFC_CUSTOMER:
+        customer["@" + k] = val(k, n)
+    customer["@Region"] = customer["@Region"].upper()
+    customer["@Quote_Profile"] = customer["@Quote_Profile"] or "Commercial"
+    policy = {"@Carrier_Country": "US" if val("Carrier_Name") and not val("Carrier_Code") else ""}
+    for k, n in IFC_POLICY:
+        policy["@" + k] = val(k, n)
+    policy["@Policy_Number"] = policy["@Policy_Number"] or "TBI"
+    policy["@Policy_Term"] = policy["@Policy_Term"] or "12"
+    for k in ("Earned_Taxes_Fees", "Financed_Taxes_Fees"):
+        policy["@" + k] = policy["@" + k] or "0"
+    terms = {"@" + k: val(k, n) for k, n in IFC_TERMS if val(k, n)}
+    terms.setdefault("@Earned_Broker_Fee", "0")
+    terms.setdefault("@Financed_Broker_Fee", "0")
     payload = {"Request": {"Authentication": {"UserName": user, "Password": pw, "PortfolioCode": portfolio, "UserType": "Full"},
                            "Action": "ImportQuote",
                            "Data": {"tq:QuoteInfo": {"@xmlns:tq": "TemporaryQuote", "tq:CustomerInfo": customer,
                                                      "tq:PolicyInfo": {"tq:Policy_Count": 1, "tq:Policy": policy},
-                                                     "tq:TermsInfo": {"@Earned_Broker_Fee": s(b.get("brokerFee"), 15) or "0", "@Financed_Broker_Fee": "0"}},
+                                                     "tq:TermsInfo": terms},
                                     "RequestOptions": {"ReturnQuoteInfo": True, "ReturnPFA": False}}}}
     from starlette.concurrency import run_in_threadpool
     try:

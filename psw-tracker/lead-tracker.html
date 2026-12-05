@@ -61,7 +61,7 @@ tbody tr:last-child td{border-bottom:none}
 @media print{body.repPrint>*:not(#repDlg){display:none!important}body.repPrint #repDlg{position:static;background:none;padding:0}body.repPrint #repDlg .repT th{background:#fff}body.repPrint #repDlg .mbox{background:#fff;width:auto;max-height:none;border:0;box-shadow:none}body.repPrint .repF,body.repPrint #repDlg .row:last-child{display:none}}
 th[data-ck]{cursor:pointer;user-select:none}th[data-ck]:hover{text-decoration:underline}
 #nhBox{background:#fde2e2}#noteDlg{z-index:12}.cmbList{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}.cmbList li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:var(--card);cursor:grab}.cmbList li.on{border-color:#6a3fb5;background:#f4effc}.cmbList li.dragging{opacity:.45}.cmbList li.dropT{box-shadow:0 -3px 0 #6a3fb5}.cmbList li.dropB{box-shadow:0 3px 0 #6a3fb5}.cmbList .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cmbList .num{min-width:18px;color:#6a3fb5;font-weight:700;font-size:12px}.cmbList input{width:auto;margin:0}#cfaBox{background:#efe6fb}#clFilesAll li{flex-wrap:wrap;background:var(--card);gap:6px;padding:7px 9px}#clFilesAll .nm{flex:1 1 240px;min-width:0;white-space:normal;overflow-wrap:anywhere;font-weight:600}.mbg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10;display:none;align-items:center;justify-content:center;padding:16px}
-.mbg.on{display:flex}.fillTwo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:stretch}.fillTwo .drop{margin:0;flex-direction:column;align-items:stretch;justify-content:center}.fillTwo .drop input{width:100%;min-width:0}.fillPaste{display:flex;flex-direction:column;gap:6px}.fillPaste textarea{flex:1;min-height:70px;width:100%;resize:vertical}.fillPaste button{align-self:flex-end;margin:0}.mailTop{display:flex;gap:10px;align-items:flex-start}.mailTop .mpick{flex:1;min-width:0}.mailTop #mcEdit{flex:none;margin:0}#mcBox{width:min(820px,100%);max-height:90vh;overflow-y:auto}.mcRow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,1fr) 30px;gap:8px;align-items:center;margin-bottom:6px}.mcRow b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mcRow.mcHd{font-size:12px;color:var(--muted);font-weight:600}@media(max-width:640px){.mcRow{grid-template-columns:1fr 1fr}.mcRow b{grid-column:1/-1}.mcRow input[data-k=email]{grid-column:1/-1}.mcRow.mcHd{display:none}.mcRow>span:last-child{display:none}.mcRow input[data-k=label]{grid-column:1/-1}}.mcDel{padding:4px 0;width:30px;margin:0}
+.mbg.on{display:flex}#ifcBoxIn{width:min(760px,96vw);max-height:calc(100vh - 32px);overflow-y:auto}#ifcBoxIn .grid{grid-template-columns:repeat(3,minmax(0,1fr))}#ifcBoxIn .ifcH{margin:12px 0 4px;font-size:14px;color:var(--muted,#555);text-transform:uppercase;letter-spacing:.04em}#ifcDrop.over{border-color:#534AB7;background:#f3eefc}.fillTwo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:stretch}.fillTwo .drop{margin:0;flex-direction:column;align-items:stretch;justify-content:center}.fillTwo .drop input{width:100%;min-width:0}.fillPaste{display:flex;flex-direction:column;gap:6px}.fillPaste textarea{flex:1;min-height:70px;width:100%;resize:vertical}.fillPaste button{align-self:flex-end;margin:0}.mailTop{display:flex;gap:10px;align-items:flex-start}.mailTop .mpick{flex:1;min-width:0}.mailTop #mcEdit{flex:none;margin:0}#mcBox{width:min(820px,100%);max-height:90vh;overflow-y:auto}.mcRow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,1fr) 30px;gap:8px;align-items:center;margin-bottom:6px}.mcRow b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mcRow.mcHd{font-size:12px;color:var(--muted);font-weight:600}@media(max-width:640px){.mcRow{grid-template-columns:1fr 1fr}.mcRow b{grid-column:1/-1}.mcRow input[data-k=email]{grid-column:1/-1}.mcRow.mcHd{display:none}.mcRow>span:last-child{display:none}.mcRow input[data-k=label]{grid-column:1/-1}}.mcDel{padding:4px 0;width:30px;margin:0}
 .adm table{font-size:13px}.adm th{text-align:left;font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}.adm td{padding:6px 8px;border-bottom:1px solid var(--line)}.adm .off td{color:var(--mute)}.admSig{display:flex;gap:6px;align-items:center}.admSig img{height:30px;max-width:110px;background:#fff;border:1px solid var(--line);border-radius:4px}.admSig button{padding:4px 10px;font-size:12px}
 .adm .admRm{color:var(--bad);padding:4px 10px;font-size:12px}.adm .admRs{padding:4px 10px;font-size:12px}
 .admYN{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
@@ -4392,53 +4392,89 @@ function gaacPolicy(){const v=id=>($(id)&&$(id).value||'').trim(),m=x=>{const n=
     txtPremium:prem!=null?prem.toFixed(2):'',txtCommissionPerc:m(v('ppCom')),txtFinancedTaxes:financed?financed.toFixed(2):'',txtEarnedTaxesFees:earned?earned.toFixed(2):''}} // GAAC works out the down payment itself
 const fillSite=()=>{const n=$('ppFinCo').value.trim().toLowerCase();return Object.keys(FILL_SITES).find(k=>n===k.toLowerCase()||n.startsWith(k.toLowerCase()+' '))};
 function fillBtn(){const s=fillSite();$('ppFinFill').hidden=!s;if(s)$('ppFinFill').textContent=`Fill ${s} ↗`;$('ppIfcQuote').hidden=!/^ifc\b/i.test($('ppFinCo').value.trim())}
-// IFC (PBS ImportQuote): the server sends this client and policy to IFC with the agency's IFC login, and IFC's quote fills the Financing box
+// ---------- IFC (PBS ImportQuote): the IFC box holds everything IFC takes; the server adds the agency's IFC login and sends it ----------
 const IFC_COVERAGE={'general liability':'GL','commercial auto':'AUTO','commercial property':'PROP','workers comp':'WC','umbrella':'UMB','excess':'EXCESS','bop':'BOP','inland marine':'IM','builders risk':'BR','professional liability':'PL','garage':'GAR','liquor liability':'LIQ','package':'PKG','trucking':'AUTO','ocp':'OCP','pollution':'POLL','earthquake':'EQ','dic':'DIC','flood':'FLOOD','bond':'BOND','epli':'EPLI','cyber':'CYBER','d&o':'DO','e&o':'EO'};
-$('ppIfcQuote').onclick=async()=>{const b=$('ppIfcQuote'),m=$('finReadMsg'),v=id=>($(id)&&$(id).value||'').trim(),n=x=>{const y=bNum(x);return y!=null?y.toFixed(2):'0'};
-  const biz=v('clCompany'),person=[v('clFirst'),v('clLast')].filter(Boolean).join(' '),dba=v('clDba'),line=v('ppLine').toLowerCase(),fee=k=>bNum($('ppFees').querySelector(`[data-f="${k}"]`)?.value)||0;
-  const ga=v('ppCarrier'),body={customer:{name1:biz||person,name2:dba?'DBA '+dba:(biz&&person?person:''),address:v('clAddress'),city:v('clCity'),state:v('clState'),zip:v('clZip'),email:v('clEmail')||v('email'),phone:(v('clWork')||v('clPhone')).replace(/\D/g,'').slice(-10)},
-    policy:{number:v('ppNumber')||'TBI',eff:v('ppEff'),coverage:IFC_COVERAGE[line]||Object.entries(IFC_COVERAGE).find(([k])=>line.includes(k))?.[1]||v('ppLine'),term:v('ppTerm')||'12',carrier:v('ppCompany'),ga:/^n\/?a$/i.test(ga)?'':ga,
-      premium:n(v('ppPremium')),financed:(fee('tax')+fee('stamping')).toFixed(2),earned:(fee('policyFee')+fee('gaFee')+fee('filingFee')+fee('other1')+fee('other2')).toFixed(2),com:v('ppCom').replace(/[^\d.]/g,'')},
-    brokerFee:n($('ppFee6').value)};
-  if(!body.customer.name1||!bNum(v('ppPremium'))){m.className='msg err';m.textContent='Fill in the client name and the premium first.';return}
-  b.disabled=true;m.className='msg';m.textContent='Getting a quote from IFC…';
-  try{const r=await fetch('/api/ifc/quote',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),j=await r.json().catch(()=>({}));
-    if(!r.ok){m.className='msg err';m.textContent=j.detail==='ifc_off'?'IFC isn’t set up yet: add the IFC secrets in GitHub and run the deploy.':errText({code:j.detail});return}
-    if(!j.ok){m.className='msg err';m.textContent='IFC: '+((j.errors||[]).join(' · ')||'they didn’t return a quote');return}
-    const q=j.quote,set=(id,x)=>{if(x==null||x==='')return;const el=$(id);el.value=x;el.dispatchEvent(new Event('input',{bubbles:true}))},mo=x=>{const y=bNum(x);return y!=null?bMoney(y):''};
-    set('ppFinDown',mo(q.DownPayment));set('ppFinNum',q.NumberOfInstallments);set('ppFinAmt',mo(q.InstallmentAmount));
-    m.className='msg ok';m.textContent=`IFC quote #${q.QuoteNumber||'?'}: down ${mo(q.DownPayment)}, ${q.NumberOfInstallments||'?'} payments of ${mo(q.InstallmentAmount)}. Amount financed ${mo(q.AmountFinanced)}, finance charge ${mo(q.FinanceCharge)}${q.APR?', APR '+(+q.APR).toFixed(2)+'%':''}. Save the policy to keep it.`}
-  catch(e){m.className='msg err';m.textContent='Couldn’t reach the server: '+(e.message||e)}finally{b.disabled=false}};
-$('ppFinCo').addEventListener('input',fillBtn);
-async function ifcAsk(body){const r=await fetch('/api/ifc/quote',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),j=await r.json().catch(()=>({}));
+const ifcCov=line=>{const l=String(line||'').toLowerCase().trim();return IFC_COVERAGE[l]||Object.entries(IFC_COVERAGE).find(([k])=>l.includes(k))?.[1]||String(line||'').toUpperCase()};
+// [IFC field, label, group, width/options]
+const IFC_FIELDS=[
+ ['Quote_Profile','Quote profile','c',['Commercial','Personal']],['Is_Renewal','New or renewal','c',['New','Renewal']],
+ ['Name_1','Name 1 (borrower)','c','full'],['Name_2','Name 2','c'],['Name_3','Name 3','c'],
+ ['Address_Line_1','Address line 1','c','full'],['Address_Line_2','Address line 2 (suite, unit)','c'],['City','City','c'],['Region','State','c'],['Postal_Code','Zip','c'],
+ ['Main_Phone','Phone','c'],['E-Mail','Email (20 letters max)','c'],['Tax_Id','Tax ID','c'],['Drivers_License','Driver’s license','c'],
+ ['Policy_Number','Policy number','p'],['Coverage_Code','Coverage code','p'],['Effective_Date','Eff date','p'],['Policy_Term','Term (months)','p'],
+ ['Carrier_Code','Carrier code (IFC’s)','p'],['Carrier_Name','Carrier name','p'],['Carrier_Address','Carrier address','p','full'],['Carrier_City','Carrier city','p'],['Carrier_Region','Carrier state','p'],['Carrier_Postal_Code','Carrier zip','p'],['Carrier_Phone','Carrier phone','p'],
+ ['GA_Code','GA code (IFC’s)','p'],['GA_Name','GA name','p'],
+ ['Premium','Premium','p','$'],['Financed_Taxes_Fees','Financed taxes & fees (tax, stamping)','p','$'],['Earned_Taxes_Fees','Fully earned taxes & fees (policy, GA, filing fees)','p','$'],
+ ['Minimum_Earned_Premium_Percent','Minimum earned %','p'],['Commission_Percent','Commission %','p'],['Return_Method','Return method','p',['','Pro-Rata','90% Pro-Rata','Short-Rate']],['Days_To_Cancel','Days to cancel','p'],
+ ['Is_Auditable','Auditable','p',['','true','false']],['Is_Filing','Filing','p',['','true','false']],['Is_Assigned_Risk','Assigned risk','p',['','true','false']],
+ ['Earned_Broker_Fee','Broker fee, fully earned (PSW fee)','t','$'],['Financed_Broker_Fee','Broker fee, financed','t','$'],['Down_Payment_Amount','Down payment (blank = IFC works it out)','t','$'],['Number_Of_Installments','Number of installments (blank = IFC’s)','t'],['Rate_Chart','Rate chart (blank = default)','t']];
+const IFC_MONEY=new Set(IFC_FIELDS.filter(f=>f[3]==='$').map(f=>f[0]));
+async function ifcAsk(fields){const r=await fetch('/api/ifc/quote',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({fields})}),j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.detail==='ifc_off'?'IFC isn’t set up yet: add the IFC secrets in GitHub and run the deploy.':errText({code:j.detail}));if(!j.ok)throw new Error('IFC: '+((j.errors||[]).join(' · ')||'they didn’t return a quote'));return j.quote}
-const ifcCov=line=>{line=String(line||'').toLowerCase();return IFC_COVERAGE[line]||Object.entries(IFC_COVERAGE).find(([k])=>line.includes(k))?.[1]||line.toUpperCase()};
-// Lead: IFC finance quote before there's a policy. Client details come from the lead and its newest quote sheet; type the premium and fees
-$('ldIfcOpen').onclick=async()=>{let d=$('ifcDlg');const F=[['name1','Name (borrower)','full'],['address','Street address','full'],['city','City'],['state','State'],['zip','Zip'],['phone','Phone'],['email','Email','full'],
-    ['line','Line of business'],['eff','Eff date'],['term','Term (months)'],['carrier','Company'],['ga','GA'],['premium','Premium'],['financed','Tax + stamping fee (financed)'],['earned','Policy, GA & other fees (earned)'],['broker','PSW fee'],['com','Commission %']];
+const ifcSay=q=>{const mo=x=>{const y=bNum(x);return y!=null?bMoney(y):'?'};return `IFC quote #${q.QuoteNumber||'?'}: down payment ${mo(q.DownPayment)}, ${q.NumberOfInstallments||'?'} monthly payments of ${mo(q.InstallmentAmount)}. Amount financed ${mo(q.AmountFinanced)}, finance charge ${mo(q.FinanceCharge)}${q.APR?', APR '+(+q.APR).toFixed(2)+'%':''}.`};
+// what the policy screen knows, in IFC's names
+function ifcFromPolicy(){const v=id=>($(id)&&$(id).value||'').trim(),fee=k=>bNum($('ppFees').querySelector(`[data-f="${k}"]`)?.value)||0,ga=v('ppCarrier'),biz=v('clCompany'),person=[v('clFirst'),v('clLast')].filter(Boolean).join(' '),dba=v('clDba'),m=x=>{const y=typeof x==='number'?x:bNum(x);return y?bMoney(y):''};
+  return {Quote_Profile:'Commercial',Is_Renewal:'New',Name_1:biz||person,Name_2:dba?'DBA '+dba:(biz&&person?person:''),Address_Line_1:v('clAddress'),City:v('clCity'),Region:v('clState'),Postal_Code:v('clZip'),Main_Phone:v('clWork')||v('clPhone'),'E-Mail':v('clEmail'),
+    Policy_Number:v('ppNumber')||'TBI',Coverage_Code:ifcCov(v('ppLine')),Effective_Date:v('ppEff'),Policy_Term:v('ppTerm')||'12',Carrier_Name:v('ppCompany'),GA_Name:/^n\/?a$/i.test(ga)?'':ga,
+    Premium:m(v('ppPremium')),Financed_Taxes_Fees:m(fee('tax')+fee('stamping')),Earned_Taxes_Fees:m(fee('policyFee')+fee('gaFee')+fee('filingFee')+fee('other1')+fee('other2')),Commission_Percent:v('ppCom').replace(/[^\d.]/g,''),Earned_Broker_Fee:m($('ppFee6').value)}}
+// the IFC box: one window for the lead and the policy. Drop the quote to fill it, fix anything, then Send to IFC
+let ifcCtx=null;
+function ifcBox(start,ctx){let d=$('ifcDlg');ifcCtx=ctx;
   if(!d){d=document.createElement('div');d.className='mbg';d.id='ifcDlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
-    d.innerHTML=`<div class="mbox" style="width:min(640px,96vw)"><h3 style="margin:0 0 10px">IFC finance quote</h3><div class="grid">${F.map(([k,l,w])=>`<div${w?' class="full"':''}><label for="ifc_${k}">${l}</label><input id="ifc_${k}"${/premium|financed|earned|broker/.test(k)?' inputmode="decimal" placeholder="$"':''}></div>`).join('')}</div>
-      <div class="msg" id="ifcMsg"></div><div class="row"><button type="button" id="ifcCopy" hidden>Copy quote</button><button type="button" id="ifcClose">Close</button><button type="button" class="pri" id="ifcGo">Get IFC quote</button></div></div>`;
-    document.body.appendChild(d);$('ifcClose').onclick=()=>d.classList.remove('on');d.addEventListener('mousedown',e=>{if(e.target===d)d.classList.remove('on')});
-    $('ifcCopy').onclick=()=>{navigator.clipboard.writeText($('ifcMsg').dataset.copy||'').then(()=>toast('Quote copied'),()=>toast('Couldn’t copy'))};
-    $('ifcGo').onclick=async()=>{const v=k=>$('ifc_'+k).value.trim(),n=k=>{const y=bNum(v(k));return y!=null?y.toFixed(2):'0'},m=$('ifcMsg'),b=$('ifcGo');
-      if(!v('name1')||!bNum(v('premium'))){m.className='msg err';m.textContent='Fill in the name and the premium.';return}
-      const ga=v('ga'),body={customer:{name1:v('name1'),address:v('address'),city:v('city'),state:v('state'),zip:v('zip'),email:v('email'),phone:v('phone').replace(/\D/g,'').slice(-10)},
-        policy:{number:'TBI',eff:v('eff'),coverage:ifcCov(v('line')),term:v('term')||'12',carrier:v('carrier'),ga:/^n\/?a$/i.test(ga)?'':ga,premium:n('premium'),financed:n('financed'),earned:n('earned'),com:v('com').replace(/[^\d.]/g,'')},brokerFee:n('broker')};
-      b.disabled=true;$('ifcCopy').hidden=true;m.className='msg';m.textContent='Getting a quote from IFC…';
-      try{const q=await ifcAsk(body),mo=x=>{const y=bNum(x);return y!=null?bMoney(y):'?'};
-        const t=`IFC quote #${q.QuoteNumber||'?'}: down payment ${mo(q.DownPayment)}, ${q.NumberOfInstallments||'?'} monthly payments of ${mo(q.InstallmentAmount)}. Amount financed ${mo(q.AmountFinanced)}, finance charge ${mo(q.FinanceCharge)}${q.APR?', APR '+(+q.APR).toFixed(2)+'%':''}.`;
-        m.className='msg ok';m.textContent=t;m.dataset.copy=t;$('ifcCopy').hidden=false}
+    const box=([k,l,,w])=>`<div${w==='full'?' class="full"':''}><label for="ifc_${k}">${l}</label>${Array.isArray(w)?`<select id="ifc_${k}">${w.map(o=>`<option>${o}</option>`).join('')}</select>`:`<input id="ifc_${k}"${w==='$'?' inputmode="decimal" placeholder="$"':''}>`}</div>`,grp=(g,t)=>`<h4 class="ifcH">${t}</h4><div class="grid">${IFC_FIELDS.filter(f=>f[2]===g).map(box).join('')}</div>`;
+    d.innerHTML=`<div class="mbox" id="ifcBoxIn"><h3 style="margin:0 0 8px">IFC finance quote</h3>
+      <div class="drop" id="ifcDrop" style="margin-bottom:6px"><span style="font-weight:600">Drop the carrier’s quote here to fill the boxes, or</span> <input type="file" id="ifcIn" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/*"></div><div class="msg" id="ifcReadMsg"></div>
+      ${grp('c','Borrower')}${grp('p','Policy')}${grp('t','Terms')}
+      <div class="msg" id="ifcMsg"></div><div class="row"><button type="button" id="ifcCopy" hidden>Copy quote</button><button type="button" id="ifcClear">Clear</button><button type="button" id="ifcClose">Close</button><button type="button" class="pri" id="ifcGo">Send to IFC</button></div></div>`;
+    document.body.appendChild(d);const close=()=>{ifcKeep();d.classList.remove('on')};$('ifcClose').onclick=close;d.addEventListener('mousedown',e=>{if(e.target===d)close()});
+    d.addEventListener('focusout',e=>{const k=(e.target.id||'').replace(/^ifc_/,'');if(IFC_MONEY.has(k)&&e.target.value.trim()){const y=bNum(e.target.value);if(y!=null)e.target.value=bMoney(y)}});
+    $('ifcClear').onclick=()=>{IFC_FIELDS.forEach(([k])=>$('ifc_'+k).value='');ifcKeep()};
+    $('ifcCopy').onclick=()=>navigator.clipboard.writeText($('ifcMsg').dataset.copy||'').then(()=>toast('Quote copied'),()=>toast('Couldn’t copy'));
+    $('ifcIn').onchange=()=>{const f=$('ifcIn').files[0];$('ifcIn').value='';if(f)ifcRead(f)};
+    {const z=$('ifcDrop');z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('over')});z.addEventListener('dragleave',()=>z.classList.remove('over'));z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('over');const f=e.dataTransfer.files[0];if(f)ifcRead(f)})}
+    $('ifcGo').onclick=async()=>{const m=$('ifcMsg'),b=$('ifcGo'),fields={};IFC_FIELDS.forEach(([k])=>{let x=$('ifc_'+k).value.trim();if(IFC_MONEY.has(k)&&x){const y=bNum(x);x=y!=null?y.toFixed(2):''}if(x)fields[k]=x});
+      const miss=[['Name_1','Name 1'],['Address_Line_1','Address'],['City','City'],['Region','State'],['Postal_Code','Zip'],['Coverage_Code','Coverage code'],['Effective_Date','Eff date'],['Premium','Premium']].filter(([k])=>!fields[k]).map(x=>x[1]);
+      if(miss.length){m.className='msg err';m.textContent='Fill in: '+miss.join(', ');return}
+      ifcKeep();b.disabled=true;$('ifcCopy').hidden=true;m.className='msg';m.textContent='Sending to IFC…';
+      try{const q=await ifcAsk(fields),t=ifcSay(q);m.className='msg ok';m.textContent=t;m.dataset.copy=t;$('ifcCopy').hidden=false;if(ifcCtx&&ifcCtx.done)ifcCtx.done(q)}
       catch(e){m.className='msg err';m.textContent=e.message||String(e)}finally{b.disabled=false}}}
-  const L=leads.find(x=>x.id===(cur&&cur.id))||cur||{},val=id=>($(id)&&$(id).value||'').trim(),set=(k,x)=>{$('ifc_'+k).value=x||''};
-  F.forEach(([k])=>set(k,''));$('ifcMsg').textContent='';$('ifcCopy').hidden=true;
-  set('name1',val('company')||[val('firstName'),val('lastName')].filter(Boolean).join(' '));set('phone',val('workPhone')||val('phone'));set('email',val('email'));set('term','12');
-  // the newest quote sheet on the lead fills the address, line and eff date
+  IFC_FIELDS.forEach(([k])=>{$('ifc_'+k).value=start[k]||''});$('ifcMsg').textContent='';$('ifcReadMsg').textContent='';$('ifcCopy').hidden=true;d.classList.add('on')}
+// what was typed stays with the lead or policy (on this computer) until it's sent again
+function ifcKeep(){if(!ifcCtx||!ifcCtx.key)return;const o={};IFC_FIELDS.forEach(([k])=>{const x=$('ifc_'+k).value.trim();if(x)o[k]=x});try{localStorage.setItem(ifcCtx.key,JSON.stringify(o))}catch(_){}}
+const ifcKept=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')}catch(_){return null}};
+// drop a quote: Claude reads it into IFC's boxes (only boxes it finds are changed)
+async function ifcRead(f){const m=$('ifcReadMsg');m.className='msg';m.textContent=`Reading ${f.name}…`;
+  const isImg=/^image\/(png|jpe?g|gif|webp)$/.test(f.type)||/\.(png|jpe?g|gif|webp)$/i.test(f.name);let r;
+  try{r=await readScan(f,isImg,x=>m.textContent=x)}catch(e){m.className='msg err';m.textContent=`${f.name}: ${e.message||'couldn’t be read.'}`;return}
+  const t=r.t,img=r.imgs.length?r.imgs:null;if(!t&&!img){m.className='msg err';m.textContent=`No words could be read in ${f.name}.`;return}
+  if(!sample){m.className='msg err';m.textContent='Claude isn’t turned on for this database, so the quote can’t be read. Type the boxes instead.';return}
+  const prompt=`You are reading an insurance quote or proposal from a carrier or wholesaler, ${img?'in the attached picture(s)':'below'} (file "${f.name}"), to fill a premium finance quote request.
+Reply with only a JSON object with these keys (all strings): {"Name_1":"","Name_2":"","Address_Line_1":"","Address_Line_2":"","City":"","Region":"","Postal_Code":"","Coverage":"","Effective_Date":"","Policy_Term":"","Carrier_Name":"","GA_Name":"","Premium":"","Financed_Taxes_Fees":"","Earned_Taxes_Fees":"","Minimum_Earned_Premium_Percent":"","Is_Auditable":""}
+Name_1 = the insured / named insured (business name); Name_2 = DBA or second named insured; address = the insured's mailing address (Region = 2-letter state);
+Coverage = the line of insurance (e.g. General Liability, Commercial Auto, Workers Comp, Property, BOP, Umbrella); Effective_Date MM/DD/YYYY; Policy_Term in months (usually 12);
+Carrier_Name = the insurance company; GA_Name = the wholesaler / general agent / MGA that issued the quote, if any;
+Premium = the premium only (no taxes or fees); Financed_Taxes_Fees = surplus lines tax plus stamping fee; Earned_Taxes_Fees = the sum of policy fees, inspection fees, broker/MGA fees and other fully earned fees (not taxes, not the premium);
+Minimum_Earned_Premium_Percent = the minimum earned premium as a percent number (e.g. "25"); Is_Auditable = "true" if the policy is subject to audit, otherwise "".
+Money as plain numbers like "1234.50". Use "" for anything not shown; never guess.`+(t?'\n\nDocument:\n<<<\n'+t.slice(0,40000)+'\n>>>':'');
+  m.textContent='Claude is reading it…';
+  try{const o=await sample.json(prompt,{modelTier:'quick',...(img?{images:img}:{})});let n=0;
+    if(o&&typeof o==='object'){if(o.Coverage&&!o.Coverage_Code)o.Coverage_Code=ifcCov(o.Coverage);
+      IFC_FIELDS.forEach(([k])=>{let x=String(o[k]??'').trim();if(!x)return;if(IFC_MONEY.has(k)||k==='Premium'||/Taxes_Fees$/.test(k)){const y=bNum(x);if(y==null)return;x=bMoney(y)}if(k==='Region')x=x.toUpperCase().slice(0,2);$('ifc_'+k).value=x;n++})}
+    ifcKeep();m.className=n?'msg ok':'msg err';m.textContent=n?`Filled ${n} box${n===1?'':'es'} from ${f.name}. Check them, then Send to IFC.`:`Couldn’t find quote details in ${f.name}.`}
+  catch(e){m.className='msg err';m.textContent=sampleErr(e.code)}}
+// policy screen: the IFC box starts from the policy; IFC's answer fills the Financing boxes
+$('ppIfcQuote').onclick=()=>{const pid=polTr&&polTr.querySelector('[data-p=pid]')?.value,key=pid?'psw-ifc-pol-'+pid:null;
+  ifcBox({...ifcFromPolicy(),...(key&&ifcKept(key)||{})},{key,done:q=>{const set=(id,x)=>{if(x==null||x==='')return;const el=$(id);el.value=x;el.dispatchEvent(new Event('input',{bubbles:true}))},mo=x=>{const y=bNum(x);return y!=null?bMoney(y):''};
+    set('ppFinDown',mo(q.DownPayment));set('ppFinNum',q.NumberOfInstallments);set('ppFinAmt',mo(q.InstallmentAmount));const fm=$('finReadMsg');fm.className='msg ok';fm.textContent=ifcSay(q)+' Save the policy to keep it.'}})};
+// lead: starts from the lead and its newest quote sheet
+$('ldIfcOpen').onclick=async()=>{const val=id=>($(id)&&$(id).value||'').trim(),key=cur&&cur.id?'psw-ifc-lead-'+cur.id:null,s={Quote_Profile:'Commercial',Is_Renewal:'New',Policy_Number:'TBI',Policy_Term:'12',
+    Name_1:val('company')||[val('firstName'),val('lastName')].filter(Boolean).join(' '),Main_Phone:val('workPhone')||val('phone'),'E-Mail':val('email')};
   try{const qs=((cur&&cur.files)||[]).filter(f=>isQuoteSheet(f.name)).sort((a,b)=>{const t=f=>+new Date(f.editedAt||f.at||0)||0;return t(b)-t(a)})[0];
     if(qs){await loadJs(CDN+'pdf-lib/1.17.1/pdf-lib.min.js');const sv=sheetValues(await PDFLib.PDFDocument.load(await fileBytes(qs))),a=sv.mailing_address||sv.property_address||sv.garaging_address||sv.address||'';
-      const am=/^(.*?),\s*([^,]+?),?\s+([A-Za-z]{2})\.?\s+(\d{5})/.exec(a);if(am){set('address',am[1]);set('city',am[2]);set('state',am[3].toUpperCase());set('zip',am[4])}else set('address',a);
-      if(sv.line_of_business)set('line',sv.line_of_business);else if(/auto/i.test(qs.name))set('line','Commercial auto');if(sv.eff_date)set('eff',sv.eff_date);if(sv.client_name)set('name1',sv.client_name)}}catch(_){}
-  d.classList.add('on');$('ifc_premium').focus()};
+      const am=/^(.*?),\s*([^,]+?),?\s+([A-Za-z]{2})\.?\s+(\d{5})/.exec(a);if(am)Object.assign(s,{Address_Line_1:am[1],City:am[2],Region:am[3].toUpperCase(),Postal_Code:am[4]});else if(a)s.Address_Line_1=a;
+      if(sv.client_name)s.Name_1=sv.client_name;if(sv.dba)s.Name_2='DBA '+sv.dba;if(sv.eff_date)s.Effective_Date=sv.eff_date;if(sv.tax_id)s.Tax_Id=sv.tax_id;
+      const line=sv.line_of_business||(/auto/i.test(qs.name)?'Commercial auto':'');if(line)s.Coverage_Code=ifcCov(line)}}catch(_){}
+  ifcBox({...s,...(key&&ifcKept(key)||{})},{key})};
 function fillHelp(){let d=$('fillDlg');if(!d){d=document.createElement('div');d.className='mbg';d.id='fillDlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
   d.innerHTML=`<div class="mbox" style="width:min(560px,96vw)"><h3 style="margin:0 0 8px">PSW Fill: one-time setup</h3>
   <div class="small" style="font-size:14px;line-height:1.5">1. Show your bookmarks bar: <b>Ctrl+Shift+B</b> (Mac: Cmd+Shift+B).<br>2. Drag this button onto the bookmarks bar:<br>
