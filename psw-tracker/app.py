@@ -2249,20 +2249,27 @@ async def ifc_quote(request: Request):
         customer["@" + k] = val(k, n)
     customer["@Region"] = customer["@Region"].upper()
     customer["@Quote_Profile"] = customer["@Quote_Profile"] or "Commercial"
-    policy = {"@Carrier_Country": "US" if val("Carrier_Name") and not val("Carrier_Code") else ""}
-    for k, n in IFC_POLICY:
-        policy["@" + k] = val(k, n)
-    policy["@Policy_Number"] = policy["@Policy_Number"] or "TBI"
-    policy["@Policy_Term"] = policy["@Policy_Term"] or "12"
-    for k in ("Earned_Taxes_Fees", "Financed_Taxes_Fees"):
-        policy["@" + k] = policy["@" + k] or "0"
+    # one or more policies in the same finance
+    pols = [p for p in (f.get("policies") or []) if isinstance(p, dict)][:20] or [f]
+    policies = []
+    for p in pols:
+        pv = lambda k, n=40: str(p.get(k) or "").strip()[:n]
+        policy = {"@Carrier_Country": "US" if pv("Carrier_Name") and not pv("Carrier_Code") else ""}
+        for k, n in IFC_POLICY:
+            policy["@" + k] = pv(k, n)
+        policy["@Carrier_Region"] = policy["@Carrier_Region"].upper()
+        policy["@Policy_Number"] = policy["@Policy_Number"] or "TBI"
+        policy["@Policy_Term"] = policy["@Policy_Term"] or "12"
+        for k in ("Earned_Taxes_Fees", "Financed_Taxes_Fees"):
+            policy["@" + k] = policy["@" + k] or "0"
+        policies.append(policy)
     terms = {"@" + k: val(k, n) for k, n in IFC_TERMS if val(k, n)}
     terms.setdefault("@Earned_Broker_Fee", "0")
     terms.setdefault("@Financed_Broker_Fee", "0")
     payload = {"Request": {"Authentication": {"UserName": user, "Password": pw, "PortfolioCode": portfolio, "UserType": "Full"},
                            "Action": "ImportQuote",
                            "Data": {"tq:QuoteInfo": {"@xmlns:tq": "TemporaryQuote", "tq:CustomerInfo": customer,
-                                                     "tq:PolicyInfo": {"tq:Policy_Count": 1, "tq:Policy": policy},
+                                                     "tq:PolicyInfo": {"tq:Policy_Count": len(policies), "tq:Policy": policies[0] if len(policies) == 1 else policies},
                                                      "tq:TermsInfo": terms},
                                     "RequestOptions": {"ReturnQuoteInfo": True, "ReturnPFA": False}}}}
     from starlette.concurrency import run_in_threadpool
