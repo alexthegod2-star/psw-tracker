@@ -2187,6 +2187,104 @@ def _text_forward_send(cell, msg):
         print("text forward failed:", e, flush=True)
 
 
+def ifc_cfg():
+    """IFC (PBS) login from the IFC_CONFIG line in .env: base64 of user, password, portfolio code, agent code (one per line)"""
+    try:
+        parts = base64.b64decode(os.environ.get("IFC_CONFIG", "")).decode().replace("\r", "").split("\n")
+    except Exception:
+        return None
+    parts = (parts + ["", "", "", ""])[:4]
+    return parts if parts[0] and parts[1] and parts[2] else None
+
+
+# IFC's ImportQuote fields the IFC box sends, with IFC's length limits
+IFC_CUSTOMER = [("Name_1", 40), ("Name_2", 40), ("Name_3", 40), ("Address_Line_1", 40), ("Address_Line_2", 40), ("City", 40), ("Region", 2),
+                ("Postal_Code", 15), ("Main_Phone", 15), ("E-Mail", 20), ("Tax_Id", 10), ("Drivers_License", 10), ("Quote_Profile", 40), ("Is_Renewal", 15)]
+IFC_POLICY = [("Policy_Number", 40), ("Coverage_Code", 40), ("Effective_Date", 10), ("Policy_Term", 5), ("Days_To_Cancel", 40),
+              ("Carrier_Code", 15), ("Carrier_Name", 50), ("Carrier_Address", 40), ("Carrier_City", 40), ("Carrier_Region", 2), ("Carrier_Postal_Code", 15), ("Carrier_Phone", 15),
+              ("GA_Code", 15), ("GA_Name", 50), ("Premium", 15), ("Earned_Taxes_Fees", 15), ("Financed_Taxes_Fees", 15),
+              ("Return_Method", 20), ("Minimum_Earned_Premium_Percent", 10), ("Commission_Percent", 10), ("Is_Assigned_Risk", 5), ("Is_Auditable", 5), ("Is_Filing", 5)]
+IFC_TERMS = [("Rate_Chart", 15), ("Earned_Broker_Fee", 15), ("Financed_Broker_Fee", 15), ("Down_Payment_Amount", 15), ("Number_Of_Installments", 5)]
+IFC_URL = "https://www.pbsnetaccess.com/ExternalServices/WS/Common/AccountServices.svc/Rest/PBSAPI"
+
+
+def ifc_post(payload):
+    req = urllib.request.Request(IFC_URL, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                 headers={"content-type": "application/json", "accept": "application/json", "user-agent": "psw-tracker"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read()
+    except urllib.error.HTTPError as e:
+        raw = e.read() or b""
+        if not raw.strip().startswith(b"{"):
+            return {"IsSuccessful": False, "Errors": [f"IFC answered {e.code}"]}
+    try:
+        return json.loads(raw.decode("utf-8-sig") or "{}")
+    except ValueError:
+        return {"IsSuccessful": False, "Errors": ["IFC sent back something that isn't a quote: " + raw[:200].decode("utf-8", "replace")]}
+
+
+def ifc_errors(j):
+    out = []
+    for e in (j.get("Errors") or []) + ((((j.get("Data") or {}).get("QuoteResponse") or {}).get("Errors")) or []):
+        if isinstance(e, dict):
+            e = e.get("Message") or e.get("ErrorMessage") or e.get("Description") or json.dumps(e)
+        if e:
+            out.append(str(e)[:300])
+    return out
+
+
+@app.post("/api/ifc/quote")
+async def ifc_quote(request: Request):
+    need_user(request)
+    cfg = ifc_cfg()
+    if not cfg:
+        err(404, "ifc_off")
+    user, pw, portfolio, agent = cfg
+    b = await request.json()
+    f = b.get("fields") or {}
+    val = lambda k, n=40: str(f.get(k) or "").strip()[:n]
+    customer = {"@Quoting_For": agent, "@Agent_Code": agent, "@Country": "US", "@Address_IsMailing": "true"}
+    for k, n in IFC_CUSTOMER:
+        customer["@" + k] = val(k, n)
+    customer["@Region"] = customer["@Region"].upper()
+    customer["@Quote_Profile"] = customer["@Quote_Profile"] or "Commercial"
+    # one or more policies in the same finance
+    pols = [p for p in (f.get("policies") or []) if isinstance(p, dict)][:20] or [f]
+    policies = []
+    for p in pols:
+        pv = lambda k, n=40: str(p.get(k) or "").strip()[:n]
+        policy = {"@Carrier_Country": "US" if pv("Carrier_Name") and not pv("Carrier_Code") else ""}
+        for k, n in IFC_POLICY:
+            policy["@" + k] = pv(k, n)
+        policy["@Carrier_Region"] = policy["@Carrier_Region"].upper()
+        policy["@Policy_Number"] = policy["@Policy_Number"] or "TBI"
+        policy["@Policy_Term"] = policy["@Policy_Term"] or "12"
+        for k in ("Earned_Taxes_Fees", "Financed_Taxes_Fees"):
+            policy["@" + k] = policy["@" + k] or "0"
+        policies.append(policy)
+    terms = {"@" + k: val(k, n) for k, n in IFC_TERMS if val(k, n)}
+    terms.setdefault("@Earned_Broker_Fee", "0")
+    terms.setdefault("@Financed_Broker_Fee", "0")
+    payload = {"Request": {"Authentication": {"UserName": user, "Password": pw, "PortfolioCode": portfolio, "UserType": "Full"},
+                           "Action": "ImportQuote",
+                           "Data": {"tq:QuoteInfo": {"@xmlns:tq": "TemporaryQuote", "tq:CustomerInfo": customer,
+                                                     "tq:PolicyInfo": {"tq:Policy_Count": len(policies), "tq:Policy": policies[0] if len(policies) == 1 else policies},
+                                                     "tq:TermsInfo": terms},
+                                    "RequestOptions": {"ReturnQuoteInfo": True, "ReturnPFA": False}}}}
+    from starlette.concurrency import run_in_threadpool
+    try:
+        j = await run_in_threadpool(ifc_post, payload)
+    except Exception as e:
+        return {"ok": False, "errors": ["Couldn't reach IFC: " + str(e)[:200]]}
+    q = (((j.get("Data") or {}).get("QuoteResponse") or {}).get("QuoteInformation")) or None
+    if not j.get("IsSuccessful") or not q:
+        return {"ok": False, "errors": ifc_errors(j) or ["IFC didn't return a quote"]}
+    keep = ("QuoteNumber", "TotalPaymentAmount", "TotalPremium", "DownPayment", "AmountFinanced", "FinanceCharge",
+            "NumberOfInstallments", "InstallmentAmount", "APR", "NonRefundableFee", "DocStampTax")
+    return {"ok": True, "quote": {k: q.get(k) for k in keep}}
+
+
 @app.post("/api/text/send")
 async def text_send(request: Request):
     u = need_user(request)
