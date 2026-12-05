@@ -789,7 +789,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
     <section class="ppCard" id="ppDpCard"><div class="ppCardH"><h4>Direct pay plan</h4><label class="finNone" title="This policy has no direct pay plan"><input type="checkbox" id="ppDpNone"> None</label></div>
       <div class="dpRow"><label>Down payment<input id="ppDpDown" data-dp="dpDown" data-max="8" inputmode="decimal" placeholder="$0"></label><label>No. of installments<input id="ppDpNum" data-dp="dpNum" data-max="2" data-count="1" inputmode="numeric" placeholder="0"></label><label>Installment amount<input id="ppDpAmt" data-dp="dpAmt" data-max="6" inputmode="decimal" placeholder="$0"></label></div></section>
     <section class="ppCard" id="ppFinCard"><div class="ppCardH"><h4>Financing</h4><label class="finNone" title="This policy isn't financed"><input type="checkbox" id="ppFinNone"> None</label></div><div id="ppFin">
-      <label for="ppFinCo">Finance company</label><div class="ppPick finPick"><input id="ppFinCo" data-fin="finCo" list="finList" autocomplete="off" placeholder="Type or pick"><button type="button" class="pri" id="ppAddFin" title="Add a finance company to the list">+ Add</button><button type="button" class="siteGo" id="ppFinOpen" hidden title="Agency code, login, phone, website and contact">Open</button><button type="button" class="siteGo pri" id="ppFinGo" hidden title="Go straight to its website">Go ↗</button><button type="button" class="siteGo" id="ppFinFill" hidden title="Copy this client and policy for the finance company's quote form, and open it">Fill ↗</button></div><datalist id="finList"></datalist>
+      <label for="ppFinCo">Finance company</label><div class="ppPick finPick"><input id="ppFinCo" data-fin="finCo" list="finList" autocomplete="off" placeholder="Type or pick"><button type="button" class="pri" id="ppAddFin" title="Add a finance company to the list">+ Add</button><button type="button" class="siteGo" id="ppFinOpen" hidden title="Agency code, login, phone, website and contact">Open</button><button type="button" class="siteGo pri" id="ppFinGo" hidden title="Go straight to its website">Go ↗</button><button type="button" class="siteGo" id="ppFinFill" hidden title="Copy this client and policy for the finance company's quote form, and open it">Fill ↗</button><button type="button" class="siteGo" id="ppIfcQuote" hidden title="Send this client and policy to IFC and fill in the down payment and payments from their quote">Get IFC quote</button></div><datalist id="finList"></datalist>
       <label for="ppFinLoan">Loan #</label><input id="ppFinLoan" data-fin="finLoan">
       <label for="ppFinDown">Down payment</label><input id="ppFinDown" data-fin="finDown" data-money="1" placeholder="$" inputmode="decimal">
       <label for="ppFinNum">Number of payments</label><input id="ppFinNum" data-fin="finNum" inputmode="numeric">
@@ -3499,7 +3499,7 @@ $('lobList').innerHTML=LOBS.map(x=>`<option value="${esc(x)}">`).join('');
 // policy General Agent and Company lists (A-Z); other names can still be typed
 const COMPANIES=['Kemper','Progressive','Bristol West','Mercury/SmartChoice','Aspire','Safeway','Crum and Forster','Richmond National','Ategrity','Bamboo/Incline Casualty','Lightspeed'].sort((a,b)=>a.localeCompare(b));
 const GAS=['N/A','Greenwood General','Baker and Bonds','Burns and Wilcox'].sort((a,b)=>a.localeCompare(b));
-const FIN_COS=['GAAC']; // premium finance companies (policy Financing box)
+const FIN_COS=['GAAC','IFC']; // premium finance companies (policy Financing box)
 // "+ Add company" / "+ Add GA" save a name to a shared list (everyone sees it in that dropdown), kept A-Z with the built-in names
 const LIST_DOCS={},LIST_MERGE={};
 function addableList(list,listId,colName,btn,box,what,more=[]){const base=[...list],col=db.collection(colName),fill=()=>{$(listId).innerHTML=list.map(x=>`<option value="${esc(x)}">`).join('')};fill();
@@ -4391,7 +4391,24 @@ function gaacPolicy(){const v=id=>($(id)&&$(id).value||'').trim(),m=x=>{const n=
   return{txtPolicy:v('ppNumber')||'TBI',txtEffectiveDate:v('ppEff'),ddlType:type,ddlCompany:v('ppCompany'),ddlGeneralAgent:/^n\/?a$/i.test(ga)?'':ga,ddlTerm:term===6||term===12?String(term):'',
     txtPremium:prem!=null?prem.toFixed(2):'',txtCommissionPerc:m(v('ppCom')),txtFinancedTaxes:financed?financed.toFixed(2):'',txtEarnedTaxesFees:earned?earned.toFixed(2):''}} // GAAC works out the down payment itself
 const fillSite=()=>{const n=$('ppFinCo').value.trim().toLowerCase();return Object.keys(FILL_SITES).find(k=>n===k.toLowerCase()||n.startsWith(k.toLowerCase()+' '))};
-function fillBtn(){const s=fillSite();$('ppFinFill').hidden=!s;if(s)$('ppFinFill').textContent=`Fill ${s} ↗`}
+function fillBtn(){const s=fillSite();$('ppFinFill').hidden=!s;if(s)$('ppFinFill').textContent=`Fill ${s} ↗`;$('ppIfcQuote').hidden=!/^ifc\b/i.test($('ppFinCo').value.trim())}
+// IFC (PBS ImportQuote): the server sends this client and policy to IFC with the agency's IFC login, and IFC's quote fills the Financing box
+const IFC_COVERAGE={'general liability':'GL','commercial auto':'AUTO','commercial property':'PROP','workers comp':'WC','umbrella':'UMB','excess':'EXCESS','bop':'BOP','inland marine':'IM','builders risk':'BR','professional liability':'PL','garage':'GAR','liquor liability':'LIQ','package':'PKG','trucking':'AUTO','ocp':'OCP','pollution':'POLL','earthquake':'EQ','dic':'DIC','flood':'FLOOD','bond':'BOND','epli':'EPLI','cyber':'CYBER','d&o':'DO','e&o':'EO'};
+$('ppIfcQuote').onclick=async()=>{const b=$('ppIfcQuote'),m=$('finReadMsg'),v=id=>($(id)&&$(id).value||'').trim(),n=x=>{const y=bNum(x);return y!=null?y.toFixed(2):'0'};
+  const biz=v('clCompany'),person=[v('clFirst'),v('clLast')].filter(Boolean).join(' '),dba=v('clDba'),line=v('ppLine').toLowerCase(),fee=k=>bNum($('ppFees').querySelector(`[data-f="${k}"]`)?.value)||0;
+  const ga=v('ppCarrier'),body={customer:{name1:biz||person,name2:dba?'DBA '+dba:(biz&&person?person:''),address:v('clAddress'),city:v('clCity'),state:v('clState'),zip:v('clZip'),email:v('clEmail')||v('email'),phone:(v('clWork')||v('clPhone')).replace(/\D/g,'').slice(-10)},
+    policy:{number:v('ppNumber')||'TBI',eff:v('ppEff'),coverage:IFC_COVERAGE[line]||Object.entries(IFC_COVERAGE).find(([k])=>line.includes(k))?.[1]||v('ppLine'),term:v('ppTerm')||'12',carrier:v('ppCompany'),ga:/^n\/?a$/i.test(ga)?'':ga,
+      premium:n(v('ppPremium')),financed:(fee('tax')+fee('stamping')).toFixed(2),earned:(fee('policyFee')+fee('gaFee')+fee('filingFee')+fee('other1')+fee('other2')).toFixed(2),com:v('ppCom').replace(/[^\d.]/g,'')},
+    brokerFee:n($('ppFee6').value)};
+  if(!body.customer.name1||!bNum(v('ppPremium'))){m.className='msg err';m.textContent='Fill in the client name and the premium first.';return}
+  b.disabled=true;m.className='msg';m.textContent='Getting a quote from IFC…';
+  try{const r=await fetch('/api/ifc/quote',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),j=await r.json().catch(()=>({}));
+    if(!r.ok){m.className='msg err';m.textContent=j.detail==='ifc_off'?'IFC isn’t set up yet: add the IFC secrets in GitHub and run the deploy.':errText({code:j.detail});return}
+    if(!j.ok){m.className='msg err';m.textContent='IFC: '+((j.errors||[]).join(' · ')||'they didn’t return a quote');return}
+    const q=j.quote,set=(id,x)=>{if(x==null||x==='')return;const el=$(id);el.value=x;el.dispatchEvent(new Event('input',{bubbles:true}))},mo=x=>{const y=bNum(x);return y!=null?bMoney(y):''};
+    set('ppFinDown',mo(q.DownPayment));set('ppFinNum',q.NumberOfInstallments);set('ppFinAmt',mo(q.InstallmentAmount));
+    m.className='msg ok';m.textContent=`IFC quote #${q.QuoteNumber||'?'}: down ${mo(q.DownPayment)}, ${q.NumberOfInstallments||'?'} payments of ${mo(q.InstallmentAmount)}. Amount financed ${mo(q.AmountFinanced)}, finance charge ${mo(q.FinanceCharge)}${q.APR?', APR '+(+q.APR).toFixed(2)+'%':''}. Save the policy to keep it.`}
+  catch(e){m.className='msg err';m.textContent='Couldn’t reach the server: '+(e.message||e)}finally{b.disabled=false}};
 $('ppFinCo').addEventListener('input',fillBtn);
 function fillHelp(){let d=$('fillDlg');if(!d){d=document.createElement('div');d.className='mbg';d.id='fillDlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
   d.innerHTML=`<div class="mbox" style="width:min(560px,96vw)"><h3 style="margin:0 0 8px">PSW Fill: one-time setup</h3>

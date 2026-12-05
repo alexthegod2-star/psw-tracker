@@ -63,6 +63,11 @@ if [ -s "$SRC/.tg-key" ]; then
     sed -i '/^TELEGRAM_BOT_TOKEN=/d' "$APP/.env"; echo "TELEGRAM_BOT_TOKEN=$KEY" >> "$APP/.env"; echo "== Telegram bot token set"
   else echo "!! The TELEGRAM_BOT_TOKEN secret doesn't look like a Telegram bot token (123456:ABC...), so it was not used"; fi
 fi
+# IFC finance quotes: the deploy step sends the IFC login (base64 of user, password, portfolio code, agent code) as .ifc-key
+if [ -s "$SRC/.ifc-key" ]; then
+  KEY="$(tr -d '[:space:]' < "$SRC/.ifc-key")"; rm -f "$SRC/.ifc-key"
+  sed -i '/^IFC_CONFIG=/d' "$APP/.env"; echo "IFC_CONFIG=$KEY" >> "$APP/.env"; echo "== IFC login set"
+fi
 # DocuSign: the deploy step sends the integration key and user ID as .ds-id, and the RSA private key as .ds-key
 if [ -s "$SRC/.ds-id" ]; then
   IK="$(sed -n 1p "$SRC/.ds-id" | tr -d '[:space:]')"; UID_="$(sed -n 2p "$SRC/.ds-id" | tr -d '[:space:]')"; rm -f "$SRC/.ds-id"

@@ -2187,6 +2187,83 @@ def _text_forward_send(cell, msg):
         print("text forward failed:", e, flush=True)
 
 
+def ifc_cfg():
+    """IFC (PBS) login from the IFC_CONFIG line in .env: base64 of user, password, portfolio code, agent code (one per line)"""
+    try:
+        parts = base64.b64decode(os.environ.get("IFC_CONFIG", "")).decode().replace("\r", "").split("\n")
+    except Exception:
+        return None
+    parts = (parts + ["", "", "", ""])[:4]
+    return parts if parts[0] and parts[1] and parts[2] else None
+
+
+IFC_URL = "https://www.pbsnetaccess.com/ExternalServices/WS/Common/AccountServices.svc/Rest/PBSAPI"
+
+
+def ifc_post(payload):
+    req = urllib.request.Request(IFC_URL, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                 headers={"content-type": "application/json", "accept": "application/json", "user-agent": "psw-tracker"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read()
+    except urllib.error.HTTPError as e:
+        raw = e.read() or b""
+        if not raw.strip().startswith(b"{"):
+            return {"IsSuccessful": False, "Errors": [f"IFC answered {e.code}"]}
+    try:
+        return json.loads(raw.decode("utf-8-sig") or "{}")
+    except ValueError:
+        return {"IsSuccessful": False, "Errors": ["IFC sent back something that isn't a quote: " + raw[:200].decode("utf-8", "replace")]}
+
+
+def ifc_errors(j):
+    out = []
+    for e in (j.get("Errors") or []) + ((((j.get("Data") or {}).get("QuoteResponse") or {}).get("Errors")) or []):
+        if isinstance(e, dict):
+            e = e.get("Message") or e.get("ErrorMessage") or e.get("Description") or json.dumps(e)
+        if e:
+            out.append(str(e)[:300])
+    return out
+
+
+@app.post("/api/ifc/quote")
+async def ifc_quote(request: Request):
+    need_user(request)
+    cfg = ifc_cfg()
+    if not cfg:
+        err(404, "ifc_off")
+    user, pw, portfolio, agent = cfg
+    b = await request.json()
+    cu, po = b.get("customer") or {}, b.get("policy") or {}
+    s = lambda v, n: str(v or "").strip()[:n]
+    customer = {"@Quoting_For": agent, "@Name_1": s(cu.get("name1"), 40), "@Name_2": s(cu.get("name2"), 40), "@Name_3": "",
+                "@Address_Line_1": s(cu.get("address"), 40), "@Address_Line_2": "", "@Address_Line_3": "",
+                "@City": s(cu.get("city"), 40), "@Region": s(cu.get("state"), 2).upper(), "@Country": "US",
+                "@Postal_Code": s(cu.get("zip"), 15), "@Address_IsMailing": "true", "@E-Mail": s(cu.get("email"), 20) if len(str(cu.get("email") or "")) <= 20 else "",
+                "@Main_Phone": s(cu.get("phone"), 15), "@Agent_Code": agent, "@Quote_Profile": "Commercial", "@Is_Renewal": "New"}
+    policy = {"@Policy_Number": s(po.get("number"), 40) or "TBI", "@Effective_Date": s(po.get("eff"), 10), "@Coverage_Code": s(po.get("coverage"), 40),
+              "@Policy_Term": s(po.get("term"), 5) or "12", "@Carrier_Code": "", "@Carrier_Name": s(po.get("carrier"), 50), "@GA_Name": s(po.get("ga"), 50),
+              "@Premium": s(po.get("premium"), 15), "@Earned_Taxes_Fees": s(po.get("earned"), 15) or "0", "@Financed_Taxes_Fees": s(po.get("financed"), 15) or "0",
+              "@Commission_Percent": s(po.get("com"), 10)}
+    payload = {"Request": {"Authentication": {"UserName": user, "Password": pw, "PortfolioCode": portfolio, "UserType": "Full"},
+                           "Action": "ImportQuote",
+                           "Data": {"tq:QuoteInfo": {"@xmlns:tq": "TemporaryQuote", "tq:CustomerInfo": customer,
+                                                     "tq:PolicyInfo": {"tq:Policy_Count": 1, "tq:Policy": policy},
+                                                     "tq:TermsInfo": {"@Earned_Broker_Fee": s(b.get("brokerFee"), 15) or "0", "@Financed_Broker_Fee": "0"}},
+                                    "RequestOptions": {"ReturnQuoteInfo": True, "ReturnPFA": False}}}}
+    from starlette.concurrency import run_in_threadpool
+    try:
+        j = await run_in_threadpool(ifc_post, payload)
+    except Exception as e:
+        return {"ok": False, "errors": ["Couldn't reach IFC: " + str(e)[:200]]}
+    q = (((j.get("Data") or {}).get("QuoteResponse") or {}).get("QuoteInformation")) or None
+    if not j.get("IsSuccessful") or not q:
+        return {"ok": False, "errors": ifc_errors(j) or ["IFC didn't return a quote"]}
+    keep = ("QuoteNumber", "TotalPaymentAmount", "TotalPremium", "DownPayment", "AmountFinanced", "FinanceCharge",
+            "NumberOfInstallments", "InstallmentAmount", "APR", "NonRefundableFee", "DocStampTax")
+    return {"ok": True, "quote": {k: q.get(k) for k in keep}}
+
+
 @app.post("/api/text/send")
 async def text_send(request: Request):
     u = need_user(request)
