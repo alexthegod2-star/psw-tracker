@@ -254,6 +254,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
     <input id="q" type="search" placeholder="Search name, company, phone, email">
     <select id="fType"><option value="">All lead types</option></select>
     <select id="fAssign"><option value="">Everyone</option></select>
+    <span class="recWrap"><button type="button" id="lrecBtn" title="The last 20 leads you opened">Recent ▾</button><div class="recPop" id="lrecPop" hidden></div></span>
   </div>
   <div class="tablewrap">
     <table>
@@ -1044,6 +1045,7 @@ $('soldTgl').onclick=async()=>{if(!(await ensureSaved()))return;const nx=SALE_NE
 $('madeTgl').onclick=async()=>{if(!(await ensureSaved()))return;const on=!made(cur);try{await leadsCol.doc(cur.id).update({contactMade:on});cur.contactMade=on;showMade()}catch(e){toast(errText(e))}};
 function fillMeta(){showMade();renderBind();renderLeadTasks();$('lastShow').value=fmtDT(cur&&cur.lastContacted)}
 function openLead(l,keep){
+  if(!keep&&l&&l.id)try{lrecAdd(l.id)}catch(_){} // (the Recent list may not be set up yet while the page loads)
   const sc=keep?$('dr').scrollTop:0;
   if(curUnsub){curUnsub();curUnsub=null}
   cur=l?{...l}:null;contacts=[];
@@ -4086,6 +4088,18 @@ $('recBtn').onclick=e=>{e.stopPropagation();const p=$('recPop');if(p.hidden){rec
 $('recPop').addEventListener('click',e=>{const b=e.target.closest('[data-rec]');if(!b)return;$('recPop').hidden=true;const c=clients.find(x=>x.id===b.dataset.rec);if(c)openClient(c)});
 document.addEventListener('click',e=>{if(!$('recPop').hidden&&!e.target.closest('.recWrap'))$('recPop').hidden=true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('recPop').hidden)$('recPop').hidden=true});
+// Recent leads: the last 20 leads you opened, kept in your own private space like Recent clients
+let lrecDoc=null,lrecList=[];
+fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(async u=>{if(!u||!u.username||!db)return;lrecDoc=db.collection('private').doc(u.username).collection('prefs').doc('recentLeads');
+  try{const d=await lrecDoc.get();const have=d.exists?(d.data().items||[]):[];lrecList=[...lrecList,...have.filter(x=>!lrecList.some(y=>y.id===x.id))].slice(0,REC_MAX)}catch(_){}}).catch(()=>{});
+function lrecAdd(id){if(!id)return;lrecList=[{id,at:new Date().toISOString()},...lrecList.filter(x=>x.id!==id)].slice(0,REC_MAX);if(lrecDoc)lrecDoc.set({items:lrecList}).catch(()=>{})}
+function lrecRender(){const fmt=t=>{const d=new Date(t),now=new Date();return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):`${d.getMonth()+1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`};
+  const rows=lrecList.map(x=>({...x,l:leads.find(l=>l.id===x.id)})).filter(x=>x.l),nm=l=>l.company||[l.firstName,l.lastName].filter(Boolean).join(' ')||'(no name)';
+  $('lrecPop').innerHTML=`<h5>Last ${REC_MAX} leads you opened</h5>`+(rows.map(x=>`<button type="button" data-lrec="${esc(x.id)}"><span class="rn"><b>${esc(nm(x.l))}</b>${x.l.company&&(x.l.firstName||x.l.lastName)?` <span class="small">· ${esc([x.l.firstName,x.l.lastName].filter(Boolean).join(' '))}</span>`:''}</span><span class="rt">${esc(fmt(x.at))}</span></button>`).join('')||'<div class="small" style="padding:6px 8px">No leads yet. Leads you open show up here.</div>')}
+$('lrecBtn').onclick=e=>{e.stopPropagation();const p=$('lrecPop');if(p.hidden){lrecRender();p.hidden=false}else p.hidden=true};
+$('lrecPop').addEventListener('click',e=>{const b=e.target.closest('[data-lrec]');if(!b)return;$('lrecPop').hidden=true;const l=leads.find(x=>x.id===b.dataset.lrec);if(l)openLead(l)});
+document.addEventListener('click',e=>{if(!$('lrecPop').hidden&&!e.target.closest('.recWrap'))$('lrecPop').hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('lrecPop').hidden)$('lrecPop').hidden=true});
 function openClient(c,preset,quiet){if(c&&c.id)recentAdd(c.id);editClient=c||null;$('clPaste').value='';$('clReadMsg').textContent='';const v=c||preset||{};clBaseRev=(c&&c.rev)||0;clDirty=false;
   setTimeout(()=>{if(c&&editClient===c)lockStart('client','clients/'+c.id,{what:'client',ui:(on,t)=>lockUi($('clientDlg'),$('clLockBar'),on,t),freed:()=>{const fr=clients.find(x=>x.id===c.id);if(fr&&$('clientDlg').classList.contains('on'))openClient(fr,null,true);toast('You can edit this client now')}});else if(!c)lockStop('client')},0);
   $('clientTitleH').textContent=c?'Edit client':'New client';
