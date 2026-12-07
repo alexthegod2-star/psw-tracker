@@ -68,7 +68,7 @@ th[data-ck]{cursor:pointer;user-select:none}th[data-ck]:hover{text-decoration:un
 .admYN button{border:0;border-radius:0;padding:4px 12px;font-size:12px;background:transparent}
 .admYN button[data-yn="1"].on{background:#1f9d55;color:#fff}
 .admYN button[data-yn="0"].on{background:#c0392b;color:#fff}.adm .admEm{width:100%;min-width:170px;font-size:13px;padding:4px 6px}.admgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.admgrid label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}.admlink{display:flex;gap:6px;margin-top:8px}.admlink input{flex:1;min-width:0}@media (max-width:520px){.admgrid{grid-template-columns:1fr}}
-.mbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(380px,100%);box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.mbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(380px,100%);box-shadow:0 10px 30px rgba(0,0,0,.3);max-height:calc(100vh - 32px);overflow:auto} /* a window taller than the screen scrolls inside, so its top and its Close button can always be reached */
 .mbox h3{margin:0 0 6px;font-size:18px}.mbox p{margin:0 0 16px;color:var(--mute)}
 .mbox .row{justify-content:flex-end}
 .finT{border-collapse:collapse;font-size:13px;min-width:1150px;width:100%}.finT td,.finT th{border:1px solid var(--line);padding:0;text-align:right;white-space:nowrap}.finT th{padding:4px 6px;background:var(--drbg);text-align:left}.finT th.mo{text-align:center}
