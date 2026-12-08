@@ -2680,6 +2680,29 @@ async def sign_void(request: Request, eid: str):
     return {"ok": True, "status": "voided"}
 
 
+@app.post("/api/sign/{eid}/resend")
+def sign_resend(request: Request, eid: str):
+    """Resend, like DocuSign's own: emails the signing link again to everyone on the request who hasn't signed yet."""
+    need_module("tracker"); need_user(request)
+    with db() as c:
+        ds_table(c)
+        r = c.execute("SELECT * FROM sign_envelopes WHERE id=?", (eid,)).fetchone()
+    if not r:
+        err(404, "not_found")
+    if r["status"] in DS_FINAL:
+        err(400, "finished")
+    try:
+        rec = ds_call("GET", f"/envelopes/{eid}/recipients") or {}
+        waiting = [s for s in rec.get("signers") or [] if str(s.get("status") or "").lower() not in ("completed", "signed", "declined", "autoresponded")]
+        if not waiting:
+            err(400, "nobody_left")
+        ds_call("PUT", f"/envelopes/{eid}/recipients?resend_envelope=true",
+                {"signers": [{"recipientId": s.get("recipientId"), "name": s.get("name"), "email": s.get("email")} for s in waiting]})
+    except DsError as e:
+        return ds_err(e)
+    return {"ok": True, "to": [f"{s.get('name') or ''} ({s.get('email') or ''})".strip() for s in waiting]}
+
+
 @app.post("/api/sign/{eid}/correct")
 def sign_correct(request: Request, eid: str):
     """Opens DocuSign's Correct screen for a request that isn't finished: change a signer's name or email, move or add boxes, resend."""
