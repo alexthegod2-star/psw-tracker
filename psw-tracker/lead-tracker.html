@@ -4447,6 +4447,8 @@ function ifcFromPolicy(){const v=id=>($(id)&&$(id).value||'').trim(),fee=k=>bNum
     Premium:m(v('ppPremium')),Financed_Taxes_Fees:m(fee('tax')+fee('stamping')),Earned_Taxes_Fees:m(fee('policyFee')+fee('gaFee')+fee('filingFee')+fee('other1')+fee('other2')),Commission_Percent:v('ppCom').replace(/[^\d.]/g,''),Earned_Broker_Fee:m($('ppFee6').value)}}
 // the IFC box: one window for the lead and the policy, with one or more policies in the same finance. Drop a quote to fill a policy, fix anything, then Send to IFC
 let ifcCtx=null;
+// the lead's or client's PDFs and pictures, newest first, for 'Or use a file from this lead'
+const ifcFiles=()=>{const t=f=>+new Date(f.editedAt||f.at||0)||0;return ((ifcCtx&&ifcCtx.files&&ifcCtx.files())||[]).filter(f=>f&&f.id&&/\.(pdf|png|jpe?g|gif|webp)$/i.test(f.name||'')).slice().sort((a,b)=>t(b)-t(a))};
 const ifcSplit=o=>{const one={},pol={};Object.entries(o).forEach(([k,x])=>{(IFC_FIELDS.find(f=>f[0]===k)?.[2]==='p'?pol:one)[k]=x});return {...one,policies:[pol]}};
 const IFC_ONE=IFC_FIELDS.filter(f=>f[2]!=='p'),IFC_POL=IFC_FIELDS.filter(f=>f[2]==='p'),ifcEl=(k,i)=>$(i==null?'ifc_'+k:`ifc_${k}_${i}`);
 const ifcBoxHtml=([k,l,,w],i)=>{const id=i==null?'ifc_'+k:`ifc_${k}_${i}`;return `<div${w==='full'?' class="full"':''}><label for="${id}">${l}</label>${Array.isArray(w)?`<select id="${id}">${w.map(o=>`<option>${o}</option>`).join('')}</select>`:`<input id="${id}"${w==='$'?' inputmode="decimal" placeholder="$"':''}>`}</div>`};
@@ -4461,7 +4463,7 @@ function ifcBox(start,ctx){let d=$('ifcDlg');ifcCtx=ctx;
   if(!d){d=document.createElement('div');d.className='mbg';d.id='ifcDlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
     const grp=(g,t)=>`<h4 class="ifcH">${t}</h4><div class="grid">${IFC_ONE.filter(f=>f[2]===g).map(f=>ifcBoxHtml(f)).join('')}</div>`;
     d.innerHTML=`<div class="mbox" id="ifcBoxIn"><h3 style="margin:0 0 8px">IFC finance quote</h3>
-      <div class="drop" id="ifcDrop" style="margin-bottom:6px"><span style="font-weight:600">Drop a carrier’s quote here to fill a policy, or</span> <input type="file" id="ifcIn" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/*"><div class="small">Each quote you drop fills the next empty policy, adding one if needed.</div></div><div class="msg" id="ifcReadMsg"></div>
+      <div class="drop" id="ifcDrop" style="margin-bottom:6px"><span style="font-weight:600">Drop a carrier’s quote here to fill a policy, or</span> <input type="file" id="ifcIn" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/*"><div class="row" style="justify-content:flex-start;gap:6px;margin-top:6px;align-items:center"><span style="font-weight:600">Or use a file from this <span id="ifcWho">lead</span>:</span><select id="ifcFile" style="width:auto;max-width:100%;flex:1 1 220px"></select></div><div class="small">Each quote you drop or pick fills the next empty policy, adding one if needed.</div></div><div class="msg" id="ifcReadMsg"></div>
       ${grp('c','Borrower')}<div id="ifcPols"></div><div class="row" style="justify-content:flex-start;margin-top:6px"><button type="button" class="pri" id="ifcPolAdd">+ Add policy</button></div>${grp('t','Terms')}
       <div class="msg" id="ifcMsg"></div><div class="row"><button type="button" id="ifcCopy" hidden>Copy quote</button><button type="button" id="ifcClear">Clear</button><button type="button" id="ifcClose">Close</button><button type="button" class="pri" id="ifcGo">Send to IFC</button></div></div>`;
     document.body.appendChild(d);const close=()=>{ifcKeep();d.classList.remove('on')};$('ifcClose').onclick=close;d.addEventListener('mousedown',e=>{if(e.target===d)close()});
@@ -4471,6 +4473,9 @@ function ifcBox(start,ctx){let d=$('ifcDlg');ifcCtx=ctx;
     $('ifcClear').onclick=()=>{IFC_ONE.forEach(([k])=>ifcEl(k).value='');ifcPolSet([{}]);ifcKeep()};
     $('ifcCopy').onclick=()=>navigator.clipboard.writeText($('ifcMsg').dataset.copy||'').then(()=>toast('Quote copied'),()=>toast('Couldn’t copy'));
     $('ifcIn').onchange=()=>{const f=$('ifcIn').files[0];$('ifcIn').value='';if(f)ifcRead(f)};
+    // a file already on the lead or client: fetched and read the same as a dropped one
+    $('ifcFile').onchange=async()=>{const id=$('ifcFile').value;$('ifcFile').value='';const f=ifcFiles().find(x=>x.id===id);if(!f)return;const m=$('ifcReadMsg');m.className='msg';m.textContent=`Opening ${f.name}…`;
+      try{const b=await fileBytes(f),img=/\.(png|jpe?g|gif|webp)$/i.test(f.name);await ifcRead(new File([b],f.name,{type:img?'image/'+f.name.split('.').pop().toLowerCase().replace('jpg','jpeg'):'application/pdf'}))}catch(e){m.className='msg err';m.textContent=`${f.name} couldn’t be opened.`}};
     {const z=$('ifcDrop');z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('over')});z.addEventListener('dragleave',()=>z.classList.remove('over'));z.addEventListener('drop',async e=>{e.preventDefault();z.classList.remove('over');for(const f of e.dataTransfer.files)await ifcRead(f)})}
     $('ifcGo').onclick=async()=>{const m=$('ifcMsg'),b=$('ifcGo'),num=(k,x)=>{if(IFC_MONEY.has(k)&&x){const y=bNum(x);return y!=null?y.toFixed(2):''}return x},all=ifcRead1(),fields={};
       IFC_ONE.forEach(([k])=>{const x=num(k,all[k]||'');if(x)fields[k]=x});
@@ -4481,6 +4486,7 @@ function ifcBox(start,ctx){let d=$('ifcDlg');ifcCtx=ctx;
       ifcKeep();b.disabled=true;$('ifcCopy').hidden=true;m.className='msg';m.textContent='Sending to IFC…';
       try{const q=await ifcAsk({...fields,policies:pols}),t=ifcSay(q)+(pols.length>1?` (${pols.length} policies)`:'');m.className='msg ok';m.textContent=t;m.dataset.copy=t;$('ifcCopy').hidden=false;if(ifcCtx&&ifcCtx.done)ifcCtx.done(q)}
       catch(e){m.className='msg err';m.textContent=e.message||String(e)}finally{b.disabled=false}}}
+  {const fs=ifcFiles();$('ifcWho').textContent=(ctx&&ctx.who)||'lead';$('ifcFile').innerHTML=`<option value="">${fs.length?'Pick a file…':'No PDFs or pictures on file'}</option>`+fs.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');$('ifcFile').disabled=!fs.length}
   IFC_ONE.forEach(([k])=>{ifcEl(k).value=start[k]||''});ifcPolSet(start.policies);$('ifcMsg').textContent='';$('ifcReadMsg').textContent='';$('ifcCopy').hidden=true;d.classList.add('on')}
 // what was typed stays with the lead or policy (on this computer) until it's sent again
 function ifcKeep(){if(!ifcCtx||!ifcCtx.key)return;try{localStorage.setItem(ifcCtx.key,JSON.stringify(ifcRead1()))}catch(_){}}
@@ -4511,7 +4517,7 @@ Money as plain numbers like "1234.50". Use "" for anything not shown; never gues
   catch(e){m.className='msg err';m.textContent=sampleErr(e.code)}}
 // policy screen: the IFC box starts from the policy; IFC's answer fills the Financing boxes
 $('ppIfcQuote').onclick=()=>{const pid=polTr&&polTr.querySelector('[data-p=pid]')?.value,key=pid?'psw-ifc-pol-'+pid:null;
-  ifcBox(key&&ifcKept(key)||ifcSplit(ifcFromPolicy()),{key,done:q=>{const set=(id,x)=>{if(x==null||x==='')return;const el=$(id);el.value=x;el.dispatchEvent(new Event('input',{bubbles:true}))},mo=x=>{const y=bNum(x);return y!=null?bMoney(y):''};
+  ifcBox(key&&ifcKept(key)||ifcSplit(ifcFromPolicy()),{key,who:'client',files:()=>clFileList(),done:q=>{const set=(id,x)=>{if(x==null||x==='')return;const el=$(id);el.value=x;el.dispatchEvent(new Event('input',{bubbles:true}))},mo=x=>{const y=bNum(x);return y!=null?bMoney(y):''};
     set('ppFinDown',mo(q.DownPayment));set('ppFinNum',q.NumberOfInstallments);set('ppFinAmt',mo(q.InstallmentAmount));const fm=$('finReadMsg');fm.className='msg ok';fm.textContent=ifcSay(q)+' Save the policy to keep it.'}})};
 // lead: starts from the lead and its newest quote sheet
 $('ldIfcOpen').onclick=async()=>{const val=id=>($(id)&&$(id).value||'').trim(),key=cur&&cur.id?'psw-ifc-lead-'+cur.id:null,s={Quote_Profile:'Commercial',Is_Renewal:'New',Policy_Number:'TBI',Policy_Term:'12',
@@ -4521,7 +4527,7 @@ $('ldIfcOpen').onclick=async()=>{const val=id=>($(id)&&$(id).value||'').trim(),k
       const am=/^(.*?),\s*([^,]+?),?\s+([A-Za-z]{2})\.?\s+(\d{5})/.exec(a);if(am)Object.assign(s,{Address_Line_1:am[1],City:am[2],Region:am[3].toUpperCase(),Postal_Code:am[4]});else if(a)s.Address_Line_1=a;
       if(sv.client_name)s.Name_1=sv.client_name;if(sv.dba)s.Name_2='DBA '+sv.dba;if(sv.eff_date)s.Effective_Date=sv.eff_date;if(sv.tax_id)s.Tax_Id=sv.tax_id;
       const line=sv.line_of_business||(/auto/i.test(qs.name)?'Commercial auto':'');if(line)s.Coverage_Code=ifcCov(line)}}catch(_){}
-  ifcBox(key&&ifcKept(key)||ifcSplit(s),{key})};
+  ifcBox(key&&ifcKept(key)||ifcSplit(s),{key,who:'lead',files:()=>((cur&&leads.find(l=>l.id===cur.id))||cur||{}).files||[]})};
 function fillHelp(){let d=$('fillDlg');if(!d){d=document.createElement('div');d.className='mbg';d.id='fillDlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
   d.innerHTML=`<div class="mbox" style="width:min(560px,96vw)"><h3 style="margin:0 0 8px">PSW Fill: one-time setup</h3>
   <div class="small" style="font-size:14px;line-height:1.5">1. Show your bookmarks bar: <b>Ctrl+Shift+B</b> (Mac: Cmd+Shift+B).<br>2. Drag this button onto the bookmarks bar:<br>
