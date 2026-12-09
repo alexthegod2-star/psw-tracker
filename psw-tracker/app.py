@@ -1236,6 +1236,130 @@ def blob_get(request: Request, bid: str):
     return FileResponse(f, media_type=r["type"], headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
+# ---------- tracker module: erase text from a PDF (the lead editor's "Edit text": the old words are removed from the file, not just covered) ----------
+def _mx(a, b):
+    """PDF matrices [a b c d e f]: apply a, then b"""
+    return [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
+            a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]]
+
+
+def _erase_ops(ops, rects, report):
+    """Walk one page's drawing instructions, follow where each piece of text starts, and empty the ones that start inside a
+    rectangle. rects = [(x0, y0, x1, y1, edit_number)] in page units; report[edit_number]["removed"] counts what was emptied.
+    Words that follow an emptied piece on the same line with no new position in between (the run) go with it, so nothing slides."""
+    from pypdf.generic import ArrayObject, ByteStringObject
+    out, stack = [], []
+    ident = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    ctm, tm, tlm = ident, ident, ident
+    lead = 0.0
+    run = None  # edit number while the run of text since the last move is being erased
+
+    def num(o, i):
+        try:
+            return float(o[i])
+        except Exception:
+            return 0.0
+
+    for opnd, op in ops:
+        shows = op in (b"Tj", b"TJ", b"'", b'"')
+        if op == b"q":
+            stack.append(ctm)
+        elif op == b"Q" and stack:
+            ctm = stack.pop()
+        elif op == b"cm" and len(opnd) == 6:
+            ctm = _mx([num(opnd, i) for i in range(6)], ctm)
+        elif op == b"BT":
+            tm = tlm = ident
+            run = None
+        elif op == b"ET":
+            run = None
+        elif op == b"Tm" and len(opnd) == 6:
+            tm = tlm = [num(opnd, i) for i in range(6)]
+            run = None
+        elif op in (b"Td", b"TD") and len(opnd) == 2:
+            if op == b"TD":
+                lead = -num(opnd, 1)
+            tlm = _mx([1.0, 0.0, 0.0, 1.0, num(opnd, 0), num(opnd, 1)], tlm)
+            tm = tlm
+            run = None
+        elif op == b"TL" and opnd:
+            lead = num(opnd, 0)
+        elif op == b"T*" or op in (b"'", b'"'):
+            tlm = _mx([1.0, 0.0, 0.0, 1.0, 0.0, -lead], tlm)
+            tm = tlm
+            run = None
+        if not shows:
+            out.append((opnd, op))
+            continue
+        ox, oy = _mx(tm, ctm)[4:6]
+        hit = next((n for x0, y0, x1, y1, n in rects if x0 <= ox <= x1 and y0 <= oy <= y1), run)
+        if hit is None:
+            out.append((opnd, op))
+            continue
+        # empty the words, but keep the line move that ' and " make along with their text
+        if op == b"'":
+            out.append(([], b"T*"))
+        elif op == b'"' and len(opnd) == 3:
+            out += [([opnd[0]], b"Tw"), ([opnd[1]], b"Tc"), ([], b"T*")]
+        out.append(([ArrayObject([])], b"TJ") if op == b"TJ" else ([ByteStringObject(b"")], b"Tj"))
+        report[hit]["removed"] += 1
+        run = hit
+    return out
+
+
+def erase_pdf_text(pdf_bytes: bytes, edits: list):
+    """edits = [{"page": 0-based, "rect": [x0, y0, x1, y1]}] in page units (PDF points, origin bottom-left).
+    Returns (new pdf bytes, [{"removed": number of pieces of text emptied}, ...] one per edit)."""
+    import io
+    import pypdf
+    from pypdf.generic import ContentStream
+    r = pypdf.PdfReader(io.BytesIO(pdf_bytes))
+    if r.is_encrypted:
+        r.decrypt("")
+    w = pypdf.PdfWriter(clone_from=r)
+    report = [{"removed": 0} for _ in edits]
+    pages = {}
+    for n, e in enumerate(edits):
+        x0, y0, x1, y1 = [float(v) for v in e["rect"]]
+        pages.setdefault(int(e["page"]), []).append((min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1), n))
+    for pno, rects in pages.items():
+        if not 0 <= pno < len(w.pages):
+            continue
+        page = w.pages[pno]
+        content = page.get_contents()
+        if content is None:
+            continue
+        cs = content if isinstance(content, ContentStream) else ContentStream(content, w)
+        cs.operations = _erase_ops(cs.operations, rects, report)
+        page.replace_contents(cs)
+    out = io.BytesIO()
+    w.write(out)
+    return out.getvalue(), report
+
+
+@app.post("/api/tracker/pdf-erase")
+async def pdf_erase(request: Request):
+    """body: multipart with the PDF (file) and edits (JSON). Returns the PDF with that text removed; X-Erased says what was done per edit."""
+    need_module("tracker"); need_user(request)
+    form = await request.form()
+    up, raw = form.get("pdf"), form.get("edits")
+    if up is None or raw is None or not hasattr(up, "read"):
+        err(400, "bad_request")
+    body = await up.read()
+    if len(body) > MAX_BLOB:
+        err(413, "too_large")
+    try:
+        edits = json.loads(raw)
+        if not isinstance(edits, list) or len(edits) > 500:
+            raise ValueError
+        out, report = erase_pdf_text(body, edits)
+    except HTTPException:
+        raise
+    except Exception:
+        err(422, "cannot_edit")
+    return Response(content=out, media_type="application/pdf", headers={"X-Erased": json.dumps(report)})
+
+
 # ---------- tracker module: state ACORD 137s (CA ships with the app; others are added from the lead's ACORD box) ----------
 A137 = DATA / "acord137"
 ST2 = re.compile(r"^[A-Z]{2}$")

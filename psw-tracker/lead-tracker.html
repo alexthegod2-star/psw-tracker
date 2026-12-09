@@ -201,6 +201,10 @@ a.ln{color:var(--acc);cursor:pointer;text-decoration:underline}
 .edSide{position:absolute;left:16px;top:112px;width:220px;z-index:2}.edSide.right{left:auto;right:16px}.edSide .drop{text-align:center;font-size:13px}.ed.side .edb{padding-left:256px}#edQs{width:420px;display:flex;gap:10px;align-items:stretch}#edQs>.drop{flex:1 1 0;min-width:0}.qsLead{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:6px;cursor:pointer}.qsLead input{margin:0;width:auto;flex:none}.qsPaste .qsLead{margin-top:-2px}.qsPaste{display:flex;flex-direction:column;gap:8px}.qsPaste textarea{flex:1;min-height:150px;width:100%;font:inherit;font-size:13px;resize:vertical}.ed.sideR .edb{padding-left:452px}@media (max-width:1720px){#edQs{width:220px;flex-direction:column}.ed.sideR .edb{padding-left:256px}}.ed.sideR .edb{padding-right:256px}
 .tn{position:absolute;z-index:5;min-width:40px;padding:0 2px;color:#000;background:rgba(255,235,59,.35);border:1px dashed #b58900;font-family:Helvetica,Arial,sans-serif;line-height:1.15;white-space:pre;outline:none}
 .tn:focus{background:rgba(255,235,59,.6)}
+.editing .pg{cursor:text}#edTxt.on{background:#1a73e8;color:#fff;border-color:#1a73e8}
+.tHi{position:absolute;z-index:4;pointer-events:none;border:1px solid #1a73e8;background:rgba(26,115,232,.12);border-radius:2px}
+.te{position:absolute;z-index:5;padding:0;margin:0;line-height:1;white-space:pre;outline:2px solid #1a73e8;outline-offset:1px;cursor:text;min-height:1em}
+.te.del{outline:2px dashed #c0392b;min-width:2.5em;background:rgba(192,57,43,.1)!important}.te.del:empty::before{content:"deleted";color:#c0392b;font:600 11px Helvetica,Arial,sans-serif}
 .edtxt{width:min(900px,100%);flex:1;min-height:60vh;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
 .edmsg{font-size:13px;color:var(--mute)}
 .annotationLayer{position:absolute;top:0;left:0;pointer-events:none;transform-origin:0 0;z-index:3}
@@ -432,7 +436,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
 <datalist id="assignList"></datalist><datalist id="lobList"></datalist><datalist id="coList"></datalist><datalist id="gaList"></datalist><datalist id="sourceList"></datalist><datalist id="typeList"></datalist>
 <div class="ed" id="ed" aria-hidden="true">
   <div class="edh"><span class="nm" id="edName"></span>
-    <button id="edAdd" title="Click on the page to type text">+ Add text</button>
+    <button id="edAdd" title="Click on the page to type text">+ Add text</button><button id="edTxt" hidden title="Click words that are already on the page, retype them, and the old words are erased from the PDF">&#9998; Edit text</button>
     <button id="edQl" hidden title="Email the customer a link to a web copy of this sheet. Boxes you already filled in go pre-filled for them to check">Email link to customer</button><button class="pri" id="edSave">Save to lead</button><button id="edDl">Download</button><button class="pri" id="edSaveOnly" title="Save this sheet and keep it open" hidden>Save</button><button id="edClose">Save/Close</button></div>
   <div class="edh" style="padding-top:6px;padding-bottom:6px"><span class="edmsg" id="edMsg"></span></div>
   <div class="edb" id="edBody"></div>
@@ -2388,7 +2392,7 @@ async function loadPdfJs(){await loadJs(CDN+'pdf.js/3.11.174/pdf.min.js');pdfjsL
 const LINKS={externalLinkEnabled:true,getDestinationHash:()=>'#',getAnchorUrl:()=>'#',addLinkAttributes(a,url){a.href=url;a.target='_blank';a.rel='noopener noreferrer'},isPageVisible:()=>true,isPageCached:()=>true,goToDestination(){},navigateTo(){},executeNamedAction(){},executeSetOCGState(){},cachePageRef(){},goToPage(){}};
 const edInput=id=>$('edBody').querySelector(`[data-annotation-id="${id}"] input,[data-annotation-id="${id}"] textarea,[data-annotation-id="${id}"] select`);
 const edVal=k=>{const f=ed&&ed.fields.find(x=>x.name==='f_'+k);const el=f&&edInput(f.id);return el?el.value:''};
-function closeEditor(){$('ed').classList.remove('on');$('ed').setAttribute('aria-hidden','true');$('edBody').innerHTML='';if(ed&&ed.pdf)ed.pdf.destroy();ed=null}
+function closeEditor(){setEditMode(false);$('ed').classList.remove('on');$('ed').setAttribute('aria-hidden','true');$('edBody').innerHTML='';if(ed&&ed.pdf)ed.pdf.destroy();ed=null}
 // Save (quote sheets): saves the sheet and keeps it open, without copying anything into the lead
 $('edSaveOnly').onclick=async()=>{const b=$('edSaveOnly');if(b.disabled||!ed)return;if(!ed.dirty){edMsg('No changes to save yet.');return}b.disabled=true;try{await saveEd(true)}finally{b.disabled=false}};
 // Save/Close: saves any changes to the lead, then closes (view-only users get the old close-without-saving warning)
@@ -2399,7 +2403,7 @@ async function openEditor(f,opt){
   if(isOffice(f)){try{const b=await fileBytes(f);await dl.save({filename:f.name,data:new Blob([b],{type:f.type})});toast(`${f.name} downloaded. Open it from your Downloads to edit it.`)}catch(err){if(err&&err.code!=='declined')toast(errText(err))}return}
   {const home=/ personal home quote sheet\.pdf$/i.test(f.name);if((sheetKind(f.name)||home)&&assets&&cur&&cur.id&&!sheetChecked.has(f.id)){const up=home?await upgradeHome(f):await upgradeAuto(f);if(up===true){const nf=(cur.files||[]).find(x=>x.name===f.name);if(nf)f=nf}sheetChecked.add(f.id)}}
   const kind=/pdf/.test(f.type)||/\.pdf$/i.test(f.name)?'pdf':/^image\//.test(f.type)?'img':'text';
-  ed={f,kind,notes:[],fields:[],dirty:false,save:opt&&opt.save};$('ed').classList.toggle('top',!!ed.save);
+  ed={f,kind,notes:[],fields:[],edits:[],dirty:false,save:opt&&opt.save};setEditMode(false);$('edTxt').hidden=!(kind==='pdf'&&assets&&!ed.save&&!isQuoteSheet(f.name));$('ed').classList.toggle('top',!!ed.save);
   {const home=assets&&/ personal home quote sheet\.pdf$/i.test(f.name),sup=assets&&/ com quote sheet\.pdf$/i.test(f.name),cauto=assets&&/ com auto quote sheet\.pdf$/i.test(f.name);$('edSide').hidden=!home;$('edQs').hidden=!(sup||cauto);$('edSup').hidden=!sup;$('ed').classList.toggle('side',home||sup||cauto);$('ed').classList.toggle('sideR',sup);$('edDropMsg').textContent='';$('edQsMsg').textContent='';$('edSupMsg').textContent='';$('edQsText').value=''}
   $('edName').textContent=f.name;$('edBody').innerHTML='';$('ed').classList.add('on');$('ed').setAttribute('aria-hidden','false');
   $('edSave').hidden=!assets;$('edSaveOnly').hidden=!(assets&&isQuoteSheet(f.name));$('edQl').hidden=!(assets&&!ed.save&&cur&&cur.id&&qlKindOf(f.name)&&(cur.files||[]).some(x=>x.id===f.id));$('edSave').textContent=ed.save?'Save to client':'Save to lead';$('edClose').textContent=assets?'Save/Close':'Close';$('edSave').title=ed.save?'Save this certificate to the client':isQuoteSheet(f.name)?'Save this sheet, and copy its client name, contact, phone, email, lead date and source into the lead':'';$('edDl').hidden=!dl;$('edAdd').hidden=kind==='text'||isQuoteSheet(f.name);$('edAdd').classList.remove('on');$('ed').classList.remove('adding');
@@ -2413,7 +2417,7 @@ async function openEditor(f,opt){
       let fillable=false;
       for(let i=1;i<=ed.pdf.numPages;i++){
         const page=await ed.pdf.getPage(i),base=page.getViewport({scale:1}),scale=W/base.width,vp=page.getViewport({scale});
-        const wrap=document.createElement('div');wrap.className='pg';wrap.style.width=vp.width+'px';wrap.style.height=vp.height+'px';wrap.dataset.page=i-1;wrap.dataset.scale=scale;wrap.dataset.h=base.height;
+        const wrap=document.createElement('div');wrap.className='pg';wrap.style.width=vp.width+'px';wrap.style.height=vp.height+'px';wrap.dataset.page=i-1;wrap.dataset.scale=scale;wrap.dataset.h=base.height;wrap.dataset.vx=page.view[0];wrap.dataset.vt=page.view[3];wrap.dataset.rot=page.rotate||0;
         const cv=document.createElement('canvas'),dpr=window.devicePixelRatio||1;cv.width=Math.floor(vp.width*dpr);cv.height=Math.floor(vp.height*dpr);cv.style.width=vp.width+'px';cv.style.height=vp.height+'px';
         wrap.appendChild(cv);$('edBody').appendChild(wrap);
         await page.render({canvasContext:cv.getContext('2d'),viewport:vp,transform:dpr!==1?[dpr,0,0,dpr,0,0]:null,annotationMode:pdfjsLib.AnnotationMode.ENABLE_FORMS,annotationStorage:ed.pdf.annotationStorage}).promise;
@@ -2836,6 +2840,123 @@ $('edBody').addEventListener('click',e=>{
   n.addEventListener('blur',()=>{if(!n.textContent.trim()){n.remove();ed.notes=ed.notes.filter(x=>x!==n)}});
   $('edAdd').classList.remove('on');$('ed').classList.remove('adding');
 });
+/* ---------- Edit text: click words already on the PDF and retype them. On save the old words are erased from the file itself
+   (server: /api/tracker/pdf-erase), then the new words are drawn in the same spot, size and look-alike font. ---------- */
+const FAM={sans:'"Liberation Sans",Arial,Helvetica,sans-serif',serif:'"Liberation Serif","Times New Roman",Times,serif',mono:'"Liberation Mono","Courier New",Courier,monospace'};
+let tHi=null;
+const hideHi=()=>{if(tHi){tHi.remove();tHi=null}};
+function setEditMode(on){const b=$('edTxt');if(b)b.classList.toggle('on',on);$('ed').classList.toggle('editing',on);if(on){$('edAdd').classList.remove('on');$('ed').classList.remove('adding')}else hideHi()}
+$('edTxt').onclick=async()=>{
+  if(!ed||ed.kind!=='pdf')return;
+  if($('edTxt').classList.contains('on')){setEditMode(false);edMsg('');return}
+  const mine=ed;try{await ensureItems()}catch(_){if(ed===mine)edMsg('Couldn’t read the text on this PDF.','err');return}
+  if(ed!==mine)return;
+  const any=ed.items.some(a=>a&&a.length);
+  if(!any){edMsg('This PDF has no text to pick (it’s probably a scan). Use “+ Add text” instead.','err');return}
+  setEditMode(true);edMsg('Click the words you want to change, type the new ones, press Enter. Esc puts the old words back. Hit Save to lead when done.');
+};
+$('edAdd').addEventListener('click',()=>{if($('edAdd').classList.contains('on'))setEditMode(false)});
+// the words on every page, in page units (points, origin bottom-left): where each piece starts, how wide, how big
+async function ensureItems(){
+  if(ed.items)return;edMsg('Reading the text…');const mine=ed,items=[];
+  for(let i=1;i<=mine.pdf.numPages;i++){const page=await mine.pdf.getPage(i),tc=await page.getTextContent();
+    items[i-1]=tc.items.filter(t=>t.str&&t.str.trim()).map(t=>{const sz=Math.hypot(t.transform[0],t.transform[1])||t.height||10;
+      return {str:t.str,x:t.transform[4],y:t.transform[5],w:t.width,size:sz,rot:Math.abs(t.transform[1])>0.02*sz,font:t.fontName,fam:(tc.styles[t.fontName]||{}).fontFamily||''}})}
+  if(ed===mine)mine.items=items;
+}
+function itemAt(pg,e){
+  const list=ed&&ed.items&&ed.items[+pg.dataset.page];if(!list)return null;
+  const r=pg.getBoundingClientRect(),sc=+pg.dataset.scale,px=(e.clientX-r.left)/sc+(+pg.dataset.vx),py=(+pg.dataset.vt)-(e.clientY-r.top)/sc;let best=null;
+  for(const t of list)if(!t.edited&&px>=t.x-0.5&&px<=t.x+t.w+0.5&&py>=t.y-0.25*t.size&&py<=t.y+0.95*t.size&&(!best||t.w<best.w))best=t;
+  return best;
+}
+$('edBody').addEventListener('mousemove',e=>{
+  if(!ed||!$('ed').classList.contains('editing')||e.target.closest('.te'))return hideHi();
+  const pg=e.target.closest('.pg');if(!pg)return hideHi();const t=itemAt(pg,e);if(!t)return hideHi();
+  if(!tHi){tHi=document.createElement('div');tHi.className='tHi'}if(tHi.parentElement!==pg)pg.appendChild(tHi);
+  const sc=+pg.dataset.scale;Object.assign(tHi.style,{left:(t.x-pg.dataset.vx)*sc-1+'px',top:(pg.dataset.vt-t.y-0.95*t.size)*sc+'px',width:t.w*sc+2+'px',height:1.2*t.size*sc+'px'});
+});
+$('edBody').addEventListener('mouseleave',hideHi);
+$('edBody').addEventListener('click',async e=>{
+  if(!ed||!$('ed').classList.contains('editing')||e.target.closest('.te,input,textarea,select,a,button'))return;
+  const pg=e.target.closest('.pg');if(!pg)return;
+  if(+pg.dataset.rot){edMsg('This page is turned sideways, which Edit text can’t handle yet.','err');return}
+  const t=itemAt(pg,e);if(!t){edMsg('No text there. Click right on the words.');return}
+  await startEdit(pg,t,e);
+});
+// what the PDF's font looks like, so the new words match: sans (Liberation Sans, Arial-compatible), serif or mono; bold / italic
+async function fontInfo(page,t){
+  let nm='',fo=null;try{if(page.commonObjs.has(t.font)){fo=page.commonObjs.get(t.font);nm=String(fo&&fo.name||'')}}catch(_){}
+  const fam=String(t.fam||'').trim();
+  const mono=/courier|mono|consol|typewriter/i.test(nm+' '+fam),serif=/times|georgia|garamond|palatino|cambria|bookman|minion|century|roman/i.test(nm)||(/serif/i.test(nm)&&!/sans/i.test(nm))||/^serif$/i.test(fam);
+  return {family:mono?'mono':serif?'serif':'sans',bold:!!(fo&&fo.bold)||/bold|black|heavy|semibold|demi/i.test(nm),italic:!!(fo&&fo.italic)||/italic|oblique/i.test(nm)};
+}
+// colours under the words: the background is the commonest colour in the box, the text colour is the one furthest from it
+function sampleColors(pg,t,sc,vx,vt){
+  const def={bg:[255,255,255],fg:[0,0,0]};
+  try{const cv=pg.querySelector('canvas'),k=cv.width/(cv.clientWidth||cv.width),ctx=cv.getContext('2d');
+    const x=Math.max(0,Math.floor((t.x-vx)*sc*k)),y=Math.max(0,Math.floor((vt-t.y-0.95*t.size)*sc*k));
+    const w=Math.max(1,Math.min(cv.width-x,Math.ceil(t.w*sc*k))),h=Math.max(1,Math.min(cv.height-y,Math.ceil(1.2*t.size*sc*k)));
+    const d=ctx.getImageData(x,y,w,h).data,cnt=new Map();
+    for(let i=0;i<d.length;i+=4){const q=((d[i]>>3)<<10)|((d[i+1]>>3)<<5)|(d[i+2]>>3);cnt.set(q,(cnt.get(q)||0)+1)}
+    let bq=0,bc=-1;cnt.forEach((c,q)=>{if(c>bc){bc=c;bq=q}});
+    const bg=[((bq>>10)&31)*8+4,((bq>>5)&31)*8+4,(bq&31)*8+4];let fg=null,far=0;
+    for(let i=0;i<d.length;i+=4){const dist=Math.abs(d[i]-bg[0])+Math.abs(d[i+1]-bg[1])+Math.abs(d[i+2]-bg[2]);if(dist>far){far=dist;fg=[d[i],d[i+1],d[i+2]]}}
+    if(!fg||far<90)fg=(bg[0]+bg[1]+bg[2])/3<128?[255,255,255]:[0,0,0];
+    return {bg,fg};
+  }catch(_){return def}
+}
+const rgbCss=c=>`rgb(${c[0]},${c[1]},${c[2]})`;
+async function startEdit(pg,t,ev){
+  if(t.rot){edMsg('That text is turned sideways, which Edit text can’t change yet.','err');return}
+  const mine=ed,pi=+pg.dataset.page,sc=+pg.dataset.scale,vx=+pg.dataset.vx,vt=+pg.dataset.vt;
+  const fi=await fontInfo(await ed.pdf.getPage(pi+1),t);if(ed!==mine||t.edited)return;
+  const col=sampleColors(pg,t,sc,vx,vt),el=document.createElement('div');
+  el.className='te';el.contentEditable='true';el.spellcheck=false;el.textContent=t.str;
+  Object.assign(el.style,{left:(t.x-vx)*sc+'px',top:(vt-t.y-0.845*t.size)*sc+'px',minWidth:t.w*sc+'px',fontSize:t.size*sc+'px',fontFamily:FAM[fi.family],fontWeight:fi.bold?'700':'400',fontStyle:fi.italic?'italic':'normal',color:rgbCss(col.fg),background:rgbCss(col.bg)});
+  pg.appendChild(el);hideHi();
+  const tol=Math.max(0.8,0.2*t.size),rec={page:pi,el,t,fi,fg:col.fg,bg:col.bg,rect:[t.x-0.6,t.y-tol,t.x+t.w-0.2,t.y+tol]};
+  t.edited=true;ed.edits.push(rec);
+  const norm=x=>String(x).replace(/\s+/g,' ').trim();
+  const drop=()=>{el.remove();t.edited=false;if(ed)ed.edits=ed.edits.filter(x=>x!==rec)};
+  el.addEventListener('blur',()=>{
+    if(!ed||!ed.edits.includes(rec))return;const v=norm(el.textContent);
+    if(v===norm(t.str)){drop();return}
+    rec.text=v;el.classList.toggle('del',!v);if(!v)el.textContent='';ed.dirty=true;
+    edMsg(v?'Changed. Click more words, or hit Save to lead.':'Deleted. Click more words, or hit Save to lead. (Click the red box to type something there instead.)');
+  });
+  el.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();el.blur()}else if(k.key==='Escape'){k.preventDefault();k.stopPropagation();el.textContent=t.str;el.blur()}});
+  el.addEventListener('paste',k=>{k.preventDefault();document.execCommand('insertText',false,((k.clipboardData||window.clipboardData).getData('text')||'').replace(/\s*\n\s*/g,' '))});
+  el.focus();
+  try{ // caret where you clicked, like Adobe
+    let rg=null;if(ev&&document.caretRangeFromPoint)rg=document.caretRangeFromPoint(ev.clientX,ev.clientY);
+    else if(ev&&document.caretPositionFromPoint){const cp=document.caretPositionFromPoint(ev.clientX,ev.clientY);if(cp){rg=document.createRange();rg.setStart(cp.offsetNode,cp.offset);rg.collapse(true)}}
+    if(!rg||!el.contains(rg.startContainer)){rg=document.createRange();rg.selectNodeContents(el);rg.collapse(false)}
+    const sel=getSelection();sel.removeAllRanges();sel.addRange(rg);
+  }catch(_){}
+}
+const liveEdits=()=>ed.edits.filter(x=>x.el.isConnected&&x.text!==undefined);
+// ask the server to erase the old words. Resolves {bytes, failed}: failed = edits it couldn't find in the file (those are covered instead)
+async function eraseOnServer(bytes,edits){
+  try{
+    const fd=new FormData();fd.append('pdf',new Blob([bytes],{type:'application/pdf'}),'file.pdf');fd.append('edits',JSON.stringify(edits.map(e=>({page:e.page,rect:e.rect}))));
+    const res=await fetch('/api/tracker/pdf-erase',{method:'POST',body:fd,credentials:'same-origin'});
+    if(!res.ok)throw new Error('erase '+res.status);
+    const rep=JSON.parse(res.headers.get('X-Erased')||'[]');
+    return {bytes:new Uint8Array(await res.arrayBuffer()),failed:edits.filter((e,i)=>!(rep[i]&&rep[i].removed>0))};
+  }catch(_){return {bytes,failed:edits.slice()}}
+}
+// a font that looks like the old one: Liberation Sans (embedded) for sans, standard Times / Courier / Helvetica variants otherwise
+async function editFont(doc,fi,cache){
+  const key=fi.family+(fi.bold?'b':'')+(fi.italic?'i':'');if(cache[key])return cache[key];const S=PDFLib.StandardFonts;let f=null;
+  if(fi.family==='serif')f=await doc.embedFont(fi.bold&&fi.italic?S.TimesRomanBoldItalic:fi.bold?S.TimesRomanBold:fi.italic?S.TimesRomanItalic:S.TimesRoman);
+  else if(fi.family==='mono')f=await doc.embedFont(fi.bold&&fi.italic?S.CourierBoldOblique:fi.bold?S.CourierBold:fi.italic?S.CourierOblique:S.Courier);
+  else{
+    if(!fi.italic){const sf=await sheetFonts(doc,true);if(sf.embedded){f=fi.bold&&fontBytes?await doc.embedFont(fontBytes[1],{subset:true}):sf.font}}
+    if(!f)f=await doc.embedFont(fi.bold&&fi.italic?S.HelveticaBoldOblique:fi.bold?S.HelveticaBold:fi.italic?S.HelveticaOblique:S.Helvetica);
+  }
+  return cache[key]=f;
+}
 function liveNotes(){return ed.notes.filter(n=>n.isConnected&&n.innerText.trim()).map(n=>{const pg=n.parentElement;return {page:+pg.dataset.page,scale:+pg.dataset.scale,h:+pg.dataset.h,x:parseFloat(n.style.left),y:parseFloat(n.style.top),text:n.innerText.replace(/\n$/,'')}})}
 async function buildEdited(){
   if(ed.kind==='text')return new Blob([ed.ta.value],{type:ed.f.type});
@@ -2848,7 +2969,12 @@ async function buildEdited(){
   }
   // write edited form values with pdf-lib (works for merged and parent/kid fields alike)
   await loadJs(CDN+'pdf-lib/1.17.1/pdf-lib.min.js');
-  const doc=await PDFLib.PDFDocument.load(ed.bytes.slice(),{ignoreEncryption:true}),st=ed.pdf.annotationStorage;
+  // Edit text: take the old words out of the file first (server), the new words are drawn below
+  if(document.activeElement&&document.activeElement.classList&&document.activeElement.classList.contains('te'))document.activeElement.blur();
+  const edits=liveEdits();let base=ed.bytes,failed=new Set();ed.hadEdits=edits.length>0;ed.coverNote='';
+  if(edits.length){edMsg('Erasing the old words…');const er=await eraseOnServer(base,edits);base=er.bytes;failed=new Set(er.failed);
+    if(failed.size)ed.coverNote=`${failed.size} change${failed.size>1?'s were':' was'} only covered over, not erased from the file (the old words may still be in the PDF’s text).`}
+  const doc=await PDFLib.PDFDocument.load(base.slice(),{ignoreEncryption:true}),st=ed.pdf.annotationStorage;
   let form=null;try{form=doc.getForm()}catch(_){}
   const home=doc.getSubject()==='psw-home-quote-sheet';
   if(form)for(const fd of ed.fields){
@@ -2871,6 +2997,12 @@ async function buildEdited(){
     for(const n of notes){const pg=pages[n.page],size=11;
       n.text.split('\n').forEach((l,i)=>{const safe=[...l].map(ch=>{try{font.encodeText(ch);return ch}catch(_){return '?'}}).join('');
         pg.drawText(safe,{x:n.x/n.scale+2,y:n.h-(n.y/n.scale)-size-i*size*1.15+1,size,font,color:PDFLib.rgb(0,0,0)})})}
+    if(edits.length){const cache={},rgb=PDFLib.rgb;
+      for(const e of edits){const pg=pages[e.page];if(!pg)continue;
+        if(failed.has(e))pg.drawRectangle({x:e.t.x-1,y:e.t.y-0.25*e.t.size,width:e.t.w+2,height:1.2*e.t.size,color:rgb(e.bg[0]/255,e.bg[1]/255,e.bg[2]/255)});
+        if(!e.text)continue;
+        const f=await editFont(out,e.fi,cache),safe=[...e.text].map(ch=>{try{f.encodeText(ch);return ch}catch(_){return '?'}}).join('');
+        pg.drawText(safe,{x:e.t.x,y:e.t.y,size:e.t.size,font:f,color:rgb(e.fg[0]/255,e.fg[1]/255,e.fg[2]/255)})}}
     if(out!==doc)bytes=await out.save();
     else try{bytes=await doc.save()}catch(_){if(form)form.acroForm.dict.set(PDFLib.PDFName.of('NeedAppearances'),PDFLib.PDFBool.True);bytes=await doc.save({updateFieldAppearances:false})}
   }
@@ -2884,21 +3016,27 @@ async function saveEd(reopen){
     if(ed.save){const sv=ed.save,nf=await sv(blob,old);ed.f=nf;ed.dirty=false;edMsg('Saved to the client.','ok');toast(`${nf.name} saved`);
       if(reopen){closeEditor();await openEditor(nf,{save:sv});edMsg('Saved to the client. You can keep editing.','ok')}return true}
     const r=await storeBytes(await blob.arrayBuffer(),blob.type);
-    const fresh=leads.find(l=>l.id===cur.id)||cur;
-    const files=(fresh.files||[]).map(x=>x.id===old.id?{...x,id:r.id,type:blob.type,size:r.sizeBytes,enc:r.enc||'',editedAt:new Date().toISOString(),...(me?{editedBy:me}:{})}:x);
-    if(!files.some(x=>x.id===r.id))files.push({...old,id:r.id,type:blob.type,size:r.sizeBytes,enc:r.enc||'',editedAt:new Date().toISOString()});
+    const fresh=leads.find(l=>l.id===cur.id)||cur,note=ed.coverNote||'';
+    // Edit text on an original: the changed copy is saved as "<name> - edited.pdf" and the original stays in Files untouched
+    const copy=ed.hadEdits&&!/ - edited\.pdf$/i.test(old.name),copyName=old.name.replace(/\.pdf$/i,'')+' - edited.pdf';
+    let files;
+    if(copy){files=[...(fresh.files||[]),{...old,id:r.id,name:copyName,type:blob.type,size:r.sizeBytes,enc:r.enc||'',at:new Date().toISOString(),editedAt:new Date().toISOString(),...(me?{by:me,editedBy:me}:{})}]}
+    else{files=(fresh.files||[]).map(x=>x.id===old.id?{...x,id:r.id,type:blob.type,size:r.sizeBytes,enc:r.enc||'',editedAt:new Date().toISOString(),...(me?{editedBy:me}:{})}:x);
+      if(!files.some(x=>x.id===r.id))files.push({...old,id:r.id,type:blob.type,size:r.sizeBytes,enc:r.enc||'',editedAt:new Date().toISOString()})}
     await leadsCol.doc(cur.id).update({files});cur.files=files;renderFiles();
-    try{await assets.delete(old.id)}catch(_){}
-    ed.f=files.find(x=>x.id===r.id);ed.dirty=false;edMsg('Saved to the lead.','ok');toast(`${old.name} saved`);
+    if(!copy){try{await assets.delete(old.id)}catch(_){}}
+    ed.f=files.find(x=>x.id===r.id);ed.dirty=false;
+    const said=copy?`Saved as “${copyName}”. Your original is still in Files.`:'Saved to the lead.';
+    edMsg(said+(note?' '+note:''),note?'err':'ok');toast(copy?`${copyName} saved`:`${old.name} saved`);
     // reopen from the saved copy so further edits build on it
-    if(reopen){const keep=ed.f;closeEditor();await openEditor(keep);edMsg('Saved to the lead. You can keep editing.','ok')}
+    if(reopen){const keep=ed.f;closeEditor();await openEditor(keep);edMsg(said+(note?' '+note:' You can keep editing.'),note?'err':'ok')}
     return true;
   }catch(e){edMsg(e&&e.code?errText(e):'Couldn’t save'+(e&&e.message?` (${e.message})`:'')+'.','err');return false}
 }
 $('edSave').onclick=async()=>{const b=$('edSave');b.disabled=true;const q=ed&&isQuoteSheet(ed.f.name)?sheetVals():null;if(q&&/ personal (auto|home) quote sheet\.pdf$/i.test(ed.f.name))q.personal=1;
   if(await saveEd(true)&&q){const t=await sheetToLead(q);if(t)edMsg('Saved to the lead.'+t+' You can keep editing.',/saved the lead/.test(t)?'ok':'err')}b.disabled=false};
 $('edDl').onclick=async()=>{if(!ed||!ed.bytes)return;try{const blob=await buildEdited();let data=new Uint8Array(await blob.arrayBuffer());if(ed.save&&/pdf/i.test(blob.type||'')||ed.save&&/\.pdf$/i.test(ed.f.name||''))data=await flatPdf(data);await dl.save({filename:ed.f.name,data})}catch(e){if(e&&e.code!=='declined')edMsg(e.code?errText(e):'Couldn’t download.','err')}};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ed').classList.contains('on')&&!(e.target.classList&&e.target.classList.contains('tsIn'))){e.stopImmediatePropagation();$('edClose').click()}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ed').classList.contains('on')&&!(e.target.classList&&(e.target.classList.contains('tsIn')||e.target.classList.contains('te')))){e.stopImmediatePropagation();$('edClose').click()}},true);
 
 
 /* ---------- ACORD forms from the lead's quote sheet (same engine as the ACORD Filler) ---------- */
