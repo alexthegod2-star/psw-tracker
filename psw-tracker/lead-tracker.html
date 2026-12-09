@@ -204,6 +204,8 @@ a.ln{color:var(--acc);cursor:pointer;text-decoration:underline}
 .editing .pg{cursor:text}#edTxt.on{background:#1a73e8;color:#fff;border-color:#1a73e8}
 .tHi{position:absolute;z-index:4;pointer-events:none;border:1px solid #1a73e8;background:rgba(26,115,232,.12);border-radius:2px}
 .te{position:absolute;z-index:5;padding:0;margin:0;line-height:1;white-space:pre;outline:2px solid #1a73e8;outline-offset:1px;cursor:text;min-height:1em}
+.tBox{position:absolute;z-index:4;pointer-events:none;border:1.5px dashed #1a73e8;background:rgba(26,115,232,.10)}
+.te.cv{outline-style:dashed}
 .te.del{outline:2px dashed #c0392b;min-width:2.5em;background:rgba(192,57,43,.1)!important}.te.del:empty::before{content:"deleted";color:#c0392b;font:600 11px Helvetica,Arial,sans-serif}
 .edtxt{width:min(900px,100%);flex:1;min-height:60vh;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
 .edmsg{font-size:13px;color:var(--mute)}
@@ -2862,8 +2864,7 @@ $('edTxt').onclick=async()=>{
   const mine=ed;try{await ensureItems()}catch(_){if(ed===mine)edMsg('Couldn’t read the text on this PDF.','err');return}
   if(ed!==mine)return;
   const any=ed.items.some(a=>a&&a.length);
-  if(!any){edMsg('This PDF has no text to pick (it’s probably a scan). Use “+ Add text” instead.','err');return}
-  setEditMode(true);edMsg('Click the words you want to change, type the new ones, press Enter. Esc puts the old words back. Hit Save to lead when done.');
+  setEditMode(true);if(!any)edMsg('No clickable text on this PDF (a scan?). Drag a box over the old entry to cover it, then type the new one.');else edMsg('Click the words you want to change, type the new ones, press Enter. Can’t click them? Drag a box over the old entry to cover it and type the new one. Esc puts the old words back.');
 };
 $('edAdd').addEventListener('click',()=>{if($('edAdd').classList.contains('on'))setEditMode(false)});
 // the words on every page, in page units (points, origin bottom-left): where each piece starts, how wide, how big
@@ -2890,8 +2891,9 @@ $('edBody').addEventListener('mouseleave',hideHi);
 $('edBody').addEventListener('click',async e=>{
   if(!ed||!$('ed').classList.contains('editing')||e.target.closest('.te,input,textarea,select,a,button'))return;
   const pg=e.target.closest('.pg');if(!pg)return;
+  if(ed.dragged){ed.dragged=false;return}
   if(+pg.dataset.rot){edMsg('This page is turned sideways, which Edit text can’t handle yet.','err');return}
-  const t=itemAt(pg,e);if(!t){edMsg('No text there. Click right on the words.');return}
+  const t=itemAt(pg,e);if(!t){edMsg('No text there. To change a flattened or scanned entry, drag a box over it, then type the new words.');return}
   await startEdit(pg,t,e);
 });
 // what the PDF's font looks like, so the new words match: sans (Liberation Sans, Arial-compatible), serif or mono; bold / italic
@@ -2945,6 +2947,48 @@ async function startEdit(pg,t,ev){
     const sel=getSelection();sel.removeAllRanges();sel.addRange(rg);
   }catch(_){}
 }
+// Cover & retype: for PDFs where the old entry isn't real text (flattened or scanned). Drag a box over it; the box is painted over
+// in the page colour and your new words are drawn on top. Anything that really is text under the box is erased as well.
+let cvDrag=null;
+$('edBody').addEventListener('mousedown',e=>{
+  if(e.button||!ed||!$('ed').classList.contains('editing')||e.target.closest('.te,input,textarea,select,a,button'))return;
+  const pg=e.target.closest('.pg');if(!pg||+pg.dataset.rot)return;
+  const ae=document.activeElement;if(ae&&ae.classList&&ae.classList.contains('te'))ae.blur();
+  const r=pg.getBoundingClientRect();cvDrag={pg,x0:e.clientX-r.left,y0:e.clientY-r.top,x1:0,y1:0,box:null,moved:false};
+});
+window.addEventListener('mousemove',e=>{
+  if(!cvDrag)return;const r=cvDrag.pg.getBoundingClientRect();
+  cvDrag.x1=Math.max(0,Math.min(r.width,e.clientX-r.left));cvDrag.y1=Math.max(0,Math.min(r.height,e.clientY-r.top));
+  if(!cvDrag.moved&&Math.hypot(cvDrag.x1-cvDrag.x0,cvDrag.y1-cvDrag.y0)<6)return;
+  cvDrag.moved=true;hideHi();e.preventDefault();getSelection().removeAllRanges();
+  if(!cvDrag.box){cvDrag.box=document.createElement('div');cvDrag.box.className='tBox';cvDrag.pg.appendChild(cvDrag.box)}
+  Object.assign(cvDrag.box.style,{left:Math.min(cvDrag.x0,cvDrag.x1)+'px',top:Math.min(cvDrag.y0,cvDrag.y1)+'px',width:Math.abs(cvDrag.x1-cvDrag.x0)+'px',height:Math.abs(cvDrag.y1-cvDrag.y0)+'px'});
+});
+window.addEventListener('mouseup',()=>{
+  const d=cvDrag;cvDrag=null;if(!d||!d.moved)return;
+  if(d.box)d.box.remove();if(ed)ed.dragged=true;setTimeout(()=>{if(ed)ed.dragged=false},0);
+  const w=Math.abs(d.x1-d.x0),h=Math.abs(d.y1-d.y0);if(w<12||h<7){edMsg('That box is too small. Drag over the whole old entry.');return}
+  startCover(d.pg,Math.min(d.x0,d.x1),Math.min(d.y0,d.y1),w,h);
+});
+function startCover(pg,px,py,pw,ph){
+  const mine=ed,pi=+pg.dataset.page,sc=+pg.dataset.scale,vx=+pg.dataset.vx,vt=+pg.dataset.vt;
+  const x0=vx+px/sc,x1=x0+pw/sc,y1=vt-py/sc,y0=y1-ph/sc,hp=y1-y0,size=Math.max(7,Math.min(12,hp*0.7));
+  const t={str:'',x:x0,y:y0+(hp-size)/2+0.2*size,w:x1-x0,size,fam:'',font:'',edited:true,cover:true};
+  const col=sampleColors(pg,{x:x0,w:x1-x0,size:hp/1.2,y:y1-0.95*hp/1.2},sc,vx,vt),fi={family:'sans',bold:false,italic:false};
+  const el=document.createElement('div');el.className='te cv';el.contentEditable='true';el.spellcheck=false;
+  Object.assign(el.style,{left:px+'px',top:(vt-t.y-0.845*size)*sc+'px',minWidth:pw+'px',fontSize:size*sc+'px',fontFamily:FAM.sans,color:rgbCss(col.fg),background:rgbCss(col.bg)});
+  // the patch under the text fills the whole dragged box
+  el.style.minHeight=ph+'px';el.style.lineHeight=ph+'px';el.style.top=py+'px';
+  pg.appendChild(el);
+  const rec={page:pi,el,t,fi,fg:col.fg,bg:col.bg,rect:[x0,y0,x1,y1],box:[x0+1,y0+1,Math.max(1,x1-x0-2),Math.max(1,y1-y0-2)],cover:true,text:''};
+  ed.edits.push(rec);ed.dirty=true;
+  const drop=()=>{el.remove();if(ed)ed.edits=ed.edits.filter(x=>x!==rec)};
+  el.addEventListener('blur',()=>{if(!ed||!ed.edits.includes(rec))return;rec.text=String(el.textContent).replace(/\s+/g,' ').trim();
+    edMsg(rec.text?'Covered and retyped. Drag another box or hit Save to lead.':'Covered (blank). Click the box to type something there.')});
+  el.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();el.blur()}else if(k.key==='Escape'){k.preventDefault();k.stopPropagation();drop()}});
+  el.addEventListener('paste',k=>{k.preventDefault();document.execCommand('insertText',false,((k.clipboardData||window.clipboardData).getData('text')||'').replace(/\s*\n\s*/g,' '))});
+  el.focus();edMsg('Type the new words and press Enter. Esc cancels this box.');
+}
 const liveEdits=()=>ed.edits.filter(x=>x.el.isConnected&&x.text!==undefined);
 // ask the server to erase the old words. Resolves {bytes, failed}: failed = edits it couldn't find in the file (those are covered instead)
 async function eraseOnServer(bytes,edits){
@@ -2982,7 +3026,7 @@ async function buildEdited(){
   // Edit text: take the old words out of the file first (server), the new words are drawn below
   if(document.activeElement&&document.activeElement.classList&&document.activeElement.classList.contains('te'))document.activeElement.blur();
   const edits=liveEdits();let base=ed.bytes,failed=new Set();ed.hadEdits=edits.length>0;ed.coverNote='';
-  if(edits.length){edMsg('Erasing the old words…');const er=await eraseOnServer(base,edits);base=er.bytes;failed=new Set(er.failed);
+  if(edits.length){edMsg('Erasing the old words…');const er=await eraseOnServer(base,edits);base=er.bytes;failed=new Set(er.failed.filter(e=>!e.cover));
     if(failed.size)ed.coverNote=`${failed.size} change${failed.size>1?'s were':' was'} only covered over, not erased from the file (the old words may still be in the PDF’s text).`}
   const doc=await PDFLib.PDFDocument.load(base.slice(),{ignoreEncryption:true}),st=ed.pdf.annotationStorage;
   let form=null;try{form=doc.getForm()}catch(_){}
@@ -3009,7 +3053,8 @@ async function buildEdited(){
         pg.drawText(safe,{x:n.x/n.scale+2,y:n.h-(n.y/n.scale)-size-i*size*1.15+1,size,font,color:PDFLib.rgb(0,0,0)})})}
     if(edits.length){const cache={},rgb=PDFLib.rgb;
       for(const e of edits){const pg=pages[e.page];if(!pg)continue;
-        if(failed.has(e))pg.drawRectangle({x:e.t.x-1,y:e.t.y-0.25*e.t.size,width:e.t.w+2,height:1.2*e.t.size,color:rgb(e.bg[0]/255,e.bg[1]/255,e.bg[2]/255)});
+        if(e.box)pg.drawRectangle({x:e.box[0],y:e.box[1],width:e.box[2],height:e.box[3],color:rgb(e.bg[0]/255,e.bg[1]/255,e.bg[2]/255)});
+        else if(failed.has(e))pg.drawRectangle({x:e.t.x-1,y:e.t.y-0.25*e.t.size,width:e.t.w+2,height:1.2*e.t.size,color:rgb(e.bg[0]/255,e.bg[1]/255,e.bg[2]/255)});
         if(!e.text)continue;
         const f=await editFont(out,e.fi,cache),safe=[...e.text].map(ch=>{try{f.encodeText(ch);return ch}catch(_){return '?'}}).join('');
         pg.drawText(safe,{x:e.t.x,y:e.t.y,size:e.t.size,font:f,color:rgb(e.fg[0]/255,e.fg[1]/255,e.fg[2]/255)})}}
