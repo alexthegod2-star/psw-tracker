@@ -181,7 +181,7 @@ a.ln{color:var(--acc);cursor:pointer;text-decoration:underline}
 #comboList{list-style:none;margin:0;padding:0;display:grid;gap:4px}#comboList:empty{display:none}
 #comboList li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:3px 4px;align-items:center;min-width:0;font-size:13px;padding:4px 0;border-top:1px solid var(--line)}#comboList .cn{font-weight:700}
 #comboList input{grid-column:2/-1;min-width:0;padding:3px 6px;font-size:13px}#comboList .cf{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#comboList .cb{display:flex;gap:2px}#comboList button{padding:0 6px;font-size:12px;line-height:18px;border-radius:999px}#comboGo{align-self:flex-start}
+#comboList .cb{display:flex;gap:2px}#comboList button{padding:0 6px;font-size:12px;line-height:18px;border-radius:999px}#comboGo{align-self:flex-start}#comboPick{display:grid;gap:3px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-height:220px;overflow:auto}#comboPick .cpk{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:0;cursor:pointer}#comboPick .cpk input{width:auto;margin-top:2px}#comboPickBtn{align-self:flex-start;font-size:13px;padding:4px 10px}
 .fileDrops #upRow{flex-direction:column;align-items:flex-start;justify-content:flex-start}.fileDrops #upRow input[type=file]{flex:none!important;min-width:0;max-width:100%}
 .drop textarea{min-height:64px;border-style:solid}
 .drop label[hidden]{display:none!important}#keepWrap{display:flex}
@@ -421,7 +421,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
       <div class="fileDrops">
       <div class="drop row" id="upRow" style="padding:10px 12px"><span style="font-weight:600">Drop files here, or</span><input type="file" id="fileIn" multiple accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.csv,.txt,application/pdf,image/*" style="flex:1"><span class="small">PDF, images, CSV or text, up to 20 MB each</span></div>
       <div class="drop" id="feeRow"><span style="font-weight:600">Add PSW fee: drop the carrier quote PDF here, or</span><input type="file" id="feeIn" accept=".pdf,application/pdf"><span style="font-weight:600">or pick one of this lead’s files:</span><select id="feePick" style="width:auto;max-width:100%" title="A PDF already under Files on this lead"><option value="">Pick a file…</option></select><label class="feeAmt" for="feeAmt">PSW Agency Fee <span>$</span><input id="feeAmt" value="200.00" inputmode="decimal"></label><span class="small">The quote with the fee added and totals updated is saved under Files as “… for ins.pdf”.</span></div>
-      <div class="drop" id="comboRow"><span style="font-weight:600">Combined quote: drop several carrier quote PDFs here, or</span><input type="file" id="comboIn" multiple accept=".pdf,application/pdf"><ol id="comboList"></ol><label class="feeAmt" for="comboFee">PSW Agency Fee <span>$</span><input id="comboFee" value="200.00" inputmode="decimal"></label><button type="button" id="comboGo" disabled>Make combined quote</button><span class="small">Page 1 lists each quote’s pricing in this order, then the fee and the total. The quotes follow. Saved under Files as “… combined for ins.pdf”.</span></div>
+      <div class="drop" id="comboRow"><span style="font-weight:600">Combined quote: drop several carrier quote PDFs here, or</span><input type="file" id="comboIn" multiple accept=".pdf,application/pdf"><button type="button" id="comboPickBtn" title="Tick several PDFs already under this lead's Files">or pick from this lead’s files</button><div id="comboPick" hidden></div><ol id="comboList"></ol><label class="feeAmt" for="comboFee">PSW Agency Fee <span>$</span><input id="comboFee" value="200.00" inputmode="decimal"></label><button type="button" id="comboGo" disabled>Make combined quote</button><span class="small">Page 1 lists each quote’s pricing in this order, then the fee and the total. The quotes follow. Saved under Files as “… combined for ins.pdf”.</span></div>
       </div>
       <div class="msg" id="fileMsg"></div><div class="msg" id="feeMsg"></div><div class="msg" id="comboMsg"></div>
       <ul class="files" id="files"></ul>
@@ -2306,6 +2306,16 @@ function renderCombo(){
     li.querySelector('[data-rm]').onclick=()=>{comboFiles.splice(i,1);renderCombo()};
     ul.append(li)});
   $('comboGo').disabled=!comboFiles.length}
+// pick several quotes already under Files on this lead: tick them, then Add
+function comboPickShow(){const box=$('comboPick');if(!box.hidden){box.hidden=true;return}const fresh=(cur&&leads.find(l=>l.id===cur.id))||cur||{},t=f=>+new Date(f.editedAt||f.at||0)||0;
+  const fs=(fresh.files||[]).filter(f=>/\.pdf$/i.test(f.name||'')&&!/ for ins\.pdf$/i.test(f.name)).sort((a,b)=>t(b)-t(a));
+  box.innerHTML=fs.length?fs.map(f=>`<label class="cpk"><input type="checkbox" value="${esc(f.id)}"> <span>${esc(f.name)}</span></label>`).join('')+'<div class="row" style="justify-content:flex-start;gap:6px;margin-top:4px"><button type="button" class="pri" id="comboPickAdd">Add ticked</button><button type="button" id="comboPickX">Cancel</button></div>':'<div class="small">No PDFs on this lead yet.</div>';
+  box.hidden=false;
+  if(fs.length){$('comboPickX').onclick=()=>box.hidden=true;$('comboPickAdd').onclick=async()=>{const ids=[...box.querySelectorAll('input:checked')].map(x=>x.value);if(!ids.length){toast('Tick at least one file.');return}
+    const m=$('comboMsg');m.className='msg';m.textContent='Opening the files…';const got=[];
+    for(const id of ids){const f=fs.find(x=>x.id===id);try{got.push(new File([await fileBytes(f)],f.name,{type:'application/pdf'}))}catch(_){m.className='msg err';m.textContent=`${f.name} couldn’t be opened.`}}
+    box.hidden=true;addCombo(got)}}}
+$('comboPickBtn').onclick=comboPickShow;
 function addCombo(fs){
   const m=$('comboMsg'),bad=fs.filter(f=>!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf');
   fs.filter(f=>!bad.includes(f)).forEach(f=>comboFiles.push({file:f,label:''}));renderCombo();
