@@ -4425,10 +4425,10 @@ const IFC_COVERAGE={'general liability':'GL','commercial auto':'AUTO','commercia
 const ifcCov=line=>{const l=String(line||'').toLowerCase().trim();return IFC_COVERAGE[l]||Object.entries(IFC_COVERAGE).find(([k])=>l.includes(k))?.[1]||String(line||'').toUpperCase()};
 // [IFC field, label, group, width/options]
 const IFC_FIELDS=[
- ['Quote_Profile','Quote profile','c',['Commercial','Personal']],['Is_Renewal','New or renewal','c',['New','Renewal']],
- ['Name_1','Name 1 (borrower)','c','full'],['Name_2','Name 2','c'],['Name_3','Name 3','c'],
+ ['Quote_Profile','Quote profile','c',['Commercial','Personal']],
+ ['Name_1','Name 1 (borrower)','c','full'],['Name_2','Name 2','c'],
  ['Address_Line_1','Address line 1','c','full'],['Address_Line_2','Address line 2 (suite, unit)','c'],['City','City','c'],['Region','State','c'],['Postal_Code','Zip','c'],
- ['Main_Phone','Phone','c'],['E-Mail','Email (20 letters max)','c'],['Tax_Id','Tax ID','c'],['Drivers_License','Driver’s license','c'],
+ ['Main_Phone','Phone','c'],['E-Mail','Email (20 letters max)','c'],
  ['Policy_Number','Policy number','p'],['Coverage_Code','Coverage code','p'],['Effective_Date','Eff date','p'],['Policy_Term','Term (months)','p'],
  ['Carrier_Code','Carrier code (IFC’s)','p'],['Carrier_Name','Carrier name','p'],['Carrier_Address','Carrier address','p','full'],['Carrier_City','Carrier city','p'],['Carrier_Region','Carrier state','p'],['Carrier_Postal_Code','Carrier zip','p'],['Carrier_Phone','Carrier phone','p'],
  ['GA_Code','GA code (IFC’s)','p'],['GA_Name','GA name','p'],
@@ -4478,7 +4478,7 @@ function ifcBox(start,ctx){let d=$('ifcDlg');ifcCtx=ctx;
       try{const b=await fileBytes(f),img=/\.(png|jpe?g|gif|webp)$/i.test(f.name);await ifcRead(new File([b],f.name,{type:img?'image/'+f.name.split('.').pop().toLowerCase().replace('jpg','jpeg'):'application/pdf'}))}catch(e){m.className='msg err';m.textContent=`${f.name} couldn’t be opened.`}};
     {const z=$('ifcDrop');z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('over')});z.addEventListener('dragleave',()=>z.classList.remove('over'));z.addEventListener('drop',async e=>{e.preventDefault();z.classList.remove('over');for(const f of e.dataTransfer.files)await ifcRead(f)})}
     $('ifcGo').onclick=async()=>{const m=$('ifcMsg'),b=$('ifcGo'),num=(k,x)=>{if(IFC_MONEY.has(k)&&x){const y=bNum(x);return y!=null?y.toFixed(2):''}return x},all=ifcRead1(),fields={};
-      IFC_ONE.forEach(([k])=>{const x=num(k,all[k]||'');if(x)fields[k]=x});
+      IFC_ONE.forEach(([k])=>{const x=num(k,all[k]||'');if(x)fields[k]=x});fields.Is_Renewal='New'; // the New / renewal box was taken off; IFC is told New
       const pols=all.policies.filter(p=>Object.keys(p).some(k=>!['Policy_Number','Policy_Term'].includes(k))).map(p=>{const o={};Object.entries(p).forEach(([k,x])=>{x=num(k,x);if(x)o[k]=x});return o});
       const miss=[['Name_1','Name 1'],['Address_Line_1','Address'],['City','City'],['Region','State'],['Postal_Code','Zip']].filter(([k])=>!fields[k]).map(x=>x[1]);
       if(!pols.length)miss.push('a policy');pols.forEach((p,i)=>[['Coverage_Code','coverage code'],['Effective_Date','eff date'],['Premium','premium']].forEach(([k,l])=>{if(!p[k])miss.push((pols.length>1?`policy ${i+1} `:'')+l)}));
