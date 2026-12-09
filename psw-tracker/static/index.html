@@ -4435,8 +4435,10 @@ const IFC_FIELDS=[
  ['Policy_Number','Policy number','p'],['Coverage_Code','Coverage code','p'],['Effective_Date','Eff date','p'],['Policy_Term','Term (months)','p'],
  ['Carrier_Code','Carrier code (IFC’s)','p'],['Carrier_Name','Carrier name','p'],
  ['GA_Code','GA code (IFC’s)','p'],['GA_Name','GA name','p'],
- ['Premium','Premium','p','$'],['Financed_Taxes_Fees','Financed taxes & fees (tax, stamping)','p','$'],['Earned_Taxes_Fees','Fully earned taxes & fees (policy, GA, filing fees)','p','$'],
- ['Minimum_Earned_Premium_Percent','Minimum earned %','p'],['Commission_Percent','Commission %','p'],['Return_Method','Return method','p',['','Pro-Rata','90% Pro-Rata','Short-Rate']],
+ // two columns: left Premium / Fully earned / Financed, right Commission % / Minimum earned % / Return method
+ ['Premium','Premium','p','$'],['Commission_Percent','Commission %','p'],
+ ['Earned_Taxes_Fees','Fully earned taxes & fees (policy, GA, filing fees)','p','$'],['Minimum_Earned_Premium_Percent','Minimum earned %','p'],
+ ['Financed_Taxes_Fees','Financed taxes & fees (tax, stamping)','p','$'],['Return_Method','Return method','p',['','Pro-Rata','90% Pro-Rata','Short-Rate']],
 
  ['Earned_Broker_Fee','Broker fee, fully earned (PSW fee)','t','$'],['Financed_Broker_Fee','Broker fee, financed','t','$'],['Down_Payment_Amount','Down payment (blank = IFC works it out)','t','$'],['Number_Of_Installments','Number of installments (blank = IFC’s)','t'],['Rate_Chart','Rate chart (blank = default)','t']];
 const IFC_MONEY=new Set(IFC_FIELDS.filter(f=>f[3]==='$').map(f=>f[0]));
@@ -4457,7 +4459,8 @@ const IFC_ONE=IFC_FIELDS.filter(f=>f[2]!=='p'),IFC_POL=IFC_FIELDS.filter(f=>f[2]
 const ifcBoxHtml=([k,l,,w],i)=>{const id=i==null?'ifc_'+k:`ifc_${k}_${i}`;if(k==='Coverage_Code')return `<div><label for="${id}">${l}</label><div><input id="${id}" list="ifcCovList" autocomplete="off" placeholder="Type a code or a name"><div class="small ifcCovName" data-cov="${id}"></div></div></div>`;return `<div${w==='full'?' class="full"':''}><label for="${id}">${l}</label>${Array.isArray(w)?`<select id="${id}">${w.map(o=>`<option>${o}</option>`).join('')}</select>`:`<input id="${id}"${w==='$'?' inputmode="decimal" placeholder="$"':''}>`}</div>`};
 function ifcPolAdd(vals){const w=$('ifcPols'),i=w.children.length,d=document.createElement('div');d.className='ifcPol';
   d.innerHTML=`<div class="ifcPolH"><h4 class="ifcH">Policy ${i+1}</h4><button type="button" class="danger ifcPolRm">Remove</button></div><div class="grid">${IFC_POL.map(f=>ifcBoxHtml(f,i)).join('')}</div>`;w.appendChild(d);
-  IFC_POL.forEach(([k])=>{ifcEl(k,i).value=(vals&&vals[k])||''});ifcPolNums();ifcCovNames()}
+  const v={Policy_Term:'12',Return_Method:'Pro-Rata',...(vals||{})};if(!v.Policy_Term)v.Policy_Term='12';if(!v.Return_Method)v.Return_Method='Pro-Rata'; // a new finance: 12-month term, Pro-Rata return
+  IFC_POL.forEach(([k])=>{ifcEl(k,i).value=v[k]||''});ifcPolNums();ifcCovNames()}
 function ifcPolRead(){return [...$('ifcPols').children].map((_,i)=>{const o={};IFC_POL.forEach(([k])=>{const x=ifcEl(k,i).value.trim();if(x)o[k]=x});return o})}
 function ifcPolSet(list){$('ifcPols').innerHTML='';(list&&list.length?list:[{}]).forEach(ifcPolAdd)}
 function ifcPolNums(){const n=$('ifcPols').children.length;[...$('ifcPols').children].forEach((d,i)=>{d.querySelector('.ifcH').textContent=n>1?`Policy ${i+1}`:'Policy';d.querySelector('.ifcPolRm').hidden=n<2})}
