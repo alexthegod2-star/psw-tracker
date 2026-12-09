@@ -4436,8 +4436,8 @@ const IFC_FIELDS=[
  ['Carrier_Code','Carrier code (IFC’s)','p'],['Carrier_Name','Carrier name','p'],
  ['GA_Code','GA code (IFC’s)','p'],['GA_Name','GA name','p'],
  ['Premium','Premium','p','$'],['Financed_Taxes_Fees','Financed taxes & fees (tax, stamping)','p','$'],['Earned_Taxes_Fees','Fully earned taxes & fees (policy, GA, filing fees)','p','$'],
- ['Minimum_Earned_Premium_Percent','Minimum earned %','p'],['Commission_Percent','Commission %','p'],['Return_Method','Return method','p',['','Pro-Rata','90% Pro-Rata','Short-Rate']],['Days_To_Cancel','Days to cancel','p'],
- ['Is_Auditable','Auditable','p',['','true','false']],['Is_Filing','Filing','p',['','true','false']],['Is_Assigned_Risk','Assigned risk','p',['','true','false']],
+ ['Minimum_Earned_Premium_Percent','Minimum earned %','p'],['Commission_Percent','Commission %','p'],['Return_Method','Return method','p',['','Pro-Rata','90% Pro-Rata','Short-Rate']],
+
  ['Earned_Broker_Fee','Broker fee, fully earned (PSW fee)','t','$'],['Financed_Broker_Fee','Broker fee, financed','t','$'],['Down_Payment_Amount','Down payment (blank = IFC works it out)','t','$'],['Number_Of_Installments','Number of installments (blank = IFC’s)','t'],['Rate_Chart','Rate chart (blank = default)','t']];
 const IFC_MONEY=new Set(IFC_FIELDS.filter(f=>f[3]==='$').map(f=>f[0]));
 async function ifcAsk(fields){const r=await fetch('/api/ifc/quote',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({fields})}),j=await r.json().catch(()=>({}));
@@ -4507,12 +4507,12 @@ async function ifcRead(f){const m=$('ifcReadMsg');m.className='msg';m.textConten
   const t=r.t,img=r.imgs.length?r.imgs:null;if(!t&&!img){m.className='msg err';m.textContent=`No words could be read in ${f.name}.`;return}
   if(!sample){m.className='msg err';m.textContent='Claude isn’t turned on for this database, so the quote can’t be read. Type the boxes instead.';return}
   const prompt=`You are reading an insurance quote or proposal from a carrier or wholesaler, ${img?'in the attached picture(s)':'below'} (file "${f.name}"), to fill a premium finance quote request.
-Reply with only a JSON object with these keys (all strings): {"Name_1":"","Name_2":"","Address_Line_1":"","Address_Line_2":"","City":"","Region":"","Postal_Code":"","Coverage":"","Effective_Date":"","Policy_Term":"","Carrier_Name":"","GA_Name":"","Premium":"","Financed_Taxes_Fees":"","Earned_Taxes_Fees":"","Minimum_Earned_Premium_Percent":"","Is_Auditable":""}
+Reply with only a JSON object with these keys (all strings): {"Name_1":"","Name_2":"","Address_Line_1":"","Address_Line_2":"","City":"","Region":"","Postal_Code":"","Coverage":"","Effective_Date":"","Policy_Term":"","Carrier_Name":"","GA_Name":"","Premium":"","Financed_Taxes_Fees":"","Earned_Taxes_Fees":"","Minimum_Earned_Premium_Percent":""}
 Name_1 = the insured / named insured (business name); Name_2 = DBA or second named insured; address = the insured's mailing address (Region = 2-letter state);
 Coverage = the line of insurance (e.g. General Liability, Commercial Auto, Workers Comp, Property, BOP, Umbrella); Effective_Date MM/DD/YYYY; Policy_Term in months (usually 12);
 Carrier_Name = the insurance company; GA_Name = the wholesaler / general agent / MGA that issued the quote, if any;
 Premium = the premium only (no taxes or fees); Financed_Taxes_Fees = surplus lines tax plus stamping fee; Earned_Taxes_Fees = the sum of policy fees, inspection fees, broker/MGA fees and other fully earned fees (not taxes, not the premium);
-Minimum_Earned_Premium_Percent = the minimum earned premium as a percent number (e.g. "25"); Is_Auditable = "true" if the policy is subject to audit, otherwise "".
+Minimum_Earned_Premium_Percent = the minimum earned premium as a percent number (e.g. "25").
 Money as plain numbers like "1234.50". Use "" for anything not shown; never guess.`+(t?'\n\nDocument:\n<<<\n'+t.slice(0,40000)+'\n>>>':'');
   m.textContent=`Claude is reading ${f.name}…`;
   try{const o=await sample.json(prompt,{modelTier:'quick',...(img?{images:img}:{})});let n=0;
