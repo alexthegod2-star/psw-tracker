@@ -366,7 +366,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
           <select id="cHow"><option>Phone call</option><option>Email</option><option>Text</option><option>Phone + text</option><option>Phone + text + email</option><option>Voicemail</option><option>In person</option><option>Other</option></select></div>
         <div class="full"><label for="cNote">Notes</label><textarea id="cNote" placeholder="What was discussed, next steps…"></textarea></div>
       </div>
-      <div class="row" style="margin-top:8px"><button class="pri" id="logBtn">Add contact</button><button class="pri" id="textBtn">Text customer</button><span class="small" id="logHint"></span></div>
+      <div class="row" style="margin-top:8px"><button class="pri" id="logBtn">Add contact</button><button class="pri" id="textBtn">Text customer</button><button class="pri" id="ldMailCust" title="Same as Email customer in the Email section">Email customer</button><button type="button" id="ldMailHist" title="Emails sent from the database to this lead">Email history</button><span class="small" id="logHint"></span></div>
       <div class="small" style="margin:12px 0 6px;font-weight:600">Quick log (uses the time now, plus any notes above)</div>
       <div class="grid3" style="margin-bottom:8px">
         <div><label for="txLob">Line of biz</label><input id="txLob" list="typeList" placeholder="e.g. Petting zoo"></div>
@@ -5610,6 +5610,9 @@ function mhShow(html,empty,bad){const box=$('mhBody'),root=box.shadowRoot||box.a
     (new DOMParser().parseFromString(body,'text/html').body.textContent.trim()?`<div class="b">${body}</div>`:`<p class="b n">${esc(empty)}</p>`);box.scrollTop=0}
 function mhOpen(q){$('mhQ').value=q||'';$('mhView').hidden=true;$('mhDlg').classList.add('on');mhLoad()}
 $('mlHist').onclick=()=>mhOpen('');
+// lead: Email customer beside Text customer does what the Email section's Email customer does; Email history opens Sent emails searched for this lead
+$('ldMailCust').onclick=async()=>{if(!(await ensureSaved()))return;if(!$('email').value.trim()){toast('Add the customer’s email in Lead info first.');return}const a=$('mailBtns').querySelector('[data-mail="cust"]');if(a)a.click();else toast('Open the Email section first')};
+$('ldMailHist').onclick=()=>mhOpen($('email').value.trim()||$('company').value.trim()||[$('firstName').value.trim(),$('lastName').value.trim()].filter(Boolean).join(' '));
 $('clMailHist').onclick=()=>mhOpen($('clEmail').value.trim()||$('clEmail2').value.trim()||clientName({company:$('clCompany').value.trim(),firstName:$('clFirst').value.trim(),lastName:$('clLast').value.trim()}).replace('(no name)',''));
 $('mhClose').onclick=()=>$('mhDlg').classList.remove('on');
 $('mhQ').addEventListener('input',()=>{clearTimeout(mhT);mhT=setTimeout(mhLoad,250)});$('mhAll').onchange=mhLoad;
