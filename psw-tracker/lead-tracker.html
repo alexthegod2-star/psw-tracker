@@ -201,7 +201,7 @@ a.ln{color:var(--acc);cursor:pointer;text-decoration:underline}
 .edSide{position:absolute;left:16px;top:112px;width:220px;z-index:2}.edSide.right{left:auto;right:16px}.edSide .drop{text-align:center;font-size:13px}.ed.side .edb{padding-left:256px}#edQs{width:420px;display:flex;gap:10px;align-items:stretch}#edQs>.drop{flex:1 1 0;min-width:0}.qsLead{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:6px;cursor:pointer}.qsLead input{margin:0;width:auto;flex:none}.qsPaste .qsLead{margin-top:-2px}.qsPaste{display:flex;flex-direction:column;gap:8px}.qsPaste textarea{flex:1;min-height:150px;width:100%;font:inherit;font-size:13px;resize:vertical}.ed.sideR .edb{padding-left:452px}@media (max-width:1720px){#edQs{width:220px;flex-direction:column}.ed.sideR .edb{padding-left:256px}}.ed.sideR .edb{padding-right:256px}
 .tn{position:absolute;z-index:5;min-width:40px;padding:0 2px;color:#000;background:rgba(255,235,59,.35);border:1px dashed #b58900;font-family:Helvetica,Arial,sans-serif;line-height:1.15;white-space:pre;outline:none}
 .tn:focus{background:rgba(255,235,59,.6)}
-.editing .pg{cursor:text}#edTxt.on{background:#1a73e8;color:#fff;border-color:#1a73e8}
+.editing .pg{cursor:text}#edTxt.on,#edBox.on{background:#1a73e8;color:#fff;border-color:#1a73e8}
 .tHi{position:absolute;z-index:4;pointer-events:none;border:1px solid #1a73e8;background:rgba(26,115,232,.12);border-radius:2px}
 .te{position:absolute;z-index:5;padding:0;margin:0;line-height:1;white-space:pre;outline:2px solid #1a73e8;outline-offset:1px;cursor:text;min-height:1em}
 .tBox{position:absolute;z-index:4;pointer-events:none;border:1.5px dashed #1a73e8;background:rgba(26,115,232,.10)}
@@ -438,7 +438,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
 <datalist id="assignList"></datalist><datalist id="lobList"></datalist><datalist id="coList"></datalist><datalist id="gaList"></datalist><datalist id="sourceList"></datalist><datalist id="typeList"></datalist>
 <div class="ed" id="ed" aria-hidden="true">
   <div class="edh"><span class="nm" id="edName"></span>
-    <button id="edAdd" title="Click on the page to type text">+ Add text</button><button id="edTxt" hidden title="Click words that are already on the page, retype them, and the old words are erased from the PDF">&#9998; Edit text</button>
+    <button id="edAdd" title="Click on the page to type text">+ Add text</button><button id="edTxt" hidden title="Click words that are already on the page, retype them, and the old words are erased from the PDF">&#9998; Edit text</button><button id="edBox" hidden title="Can’t edit something? Drag a white box over it, then type on top of the box">&#9645; White box</button>
     <button id="edQl" hidden title="Email the customer a link to a web copy of this sheet. Boxes you already filled in go pre-filled for them to check">Email link to customer</button><button class="pri" id="edSave">Save to lead</button><button id="edDl">Download</button><button class="pri" id="edSaveOnly" title="Save this sheet and keep it open" hidden>Save</button><button id="edClose">Save/Close</button></div>
   <div class="edh" style="padding-top:6px;padding-bottom:6px"><span class="edmsg" id="edMsg"></span></div>
   <div class="edb" id="edBody"></div>
@@ -2416,7 +2416,7 @@ async function openEditor(f,opt){
   if(isOffice(f)){try{const b=await fileBytes(f);await dl.save({filename:f.name,data:new Blob([b],{type:f.type})});toast(`${f.name} downloaded. Open it from your Downloads to edit it.`)}catch(err){if(err&&err.code!=='declined')toast(errText(err))}return}
   {const home=/ personal home quote sheet\.pdf$/i.test(f.name);if((sheetKind(f.name)||home)&&assets&&cur&&cur.id&&!sheetChecked.has(f.id)){const up=home?await upgradeHome(f):await upgradeAuto(f);if(up===true){const nf=(cur.files||[]).find(x=>x.name===f.name);if(nf)f=nf}sheetChecked.add(f.id)}}
   const kind=/pdf/.test(f.type)||/\.pdf$/i.test(f.name)?'pdf':/^image\//.test(f.type)?'img':'text';
-  ed={f,kind,notes:[],fields:[],edits:[],dirty:false,save:opt&&opt.save};setEditMode(false);$('edTxt').hidden=!(kind==='pdf'&&assets&&!ed.save&&!isQuoteSheet(f.name));$('ed').classList.toggle('top',!!ed.save);
+  ed={f,kind,notes:[],fields:[],edits:[],dirty:false,save:opt&&opt.save};setEditMode(false);$('edTxt').hidden=$('edBox').hidden=!(kind==='pdf'&&assets&&!ed.save&&!isQuoteSheet(f.name));$('ed').classList.toggle('top',!!ed.save);
   {const home=assets&&/ personal home quote sheet\.pdf$/i.test(f.name),sup=assets&&/ com quote sheet\.pdf$/i.test(f.name),cauto=assets&&/ com auto quote sheet\.pdf$/i.test(f.name);$('edSide').hidden=!home;$('edQs').hidden=!(sup||cauto);$('edSup').hidden=!sup;$('ed').classList.toggle('side',home||sup||cauto);$('ed').classList.toggle('sideR',sup);$('edDropMsg').textContent='';$('edQsMsg').textContent='';$('edSupMsg').textContent='';$('edQsText').value=''}
   $('edName').textContent=f.name;$('edBody').innerHTML='';$('ed').classList.add('on');$('ed').setAttribute('aria-hidden','false');
   $('edSave').hidden=!assets;$('edSaveOnly').hidden=!(assets&&isQuoteSheet(f.name));$('edQl').hidden=!(assets&&!ed.save&&cur&&cur.id&&qlKindOf(f.name)&&(cur.files||[]).some(x=>x.id===f.id));$('edSave').textContent=ed.save?'Save to client':'Save to lead';$('edClose').textContent=assets?'Save/Close':'Close';$('edSave').title=ed.save?'Save this certificate to the client':isQuoteSheet(f.name)?'Save this sheet, and copy its client name, contact, phone, email, lead date and source into the lead':'';$('edDl').hidden=!dl;$('edAdd').hidden=kind==='text'||isQuoteSheet(f.name);$('edAdd').classList.remove('on');$('ed').classList.remove('adding');
@@ -2858,7 +2858,7 @@ $('edBody').addEventListener('click',e=>{
 const FAM={sans:'"Liberation Sans",Arial,Helvetica,sans-serif',serif:'"Liberation Serif","Times New Roman",Times,serif',mono:'"Liberation Mono","Courier New",Courier,monospace'};
 let tHi=null;
 const hideHi=()=>{if(tHi){tHi.remove();tHi=null}};
-function setEditMode(on){const b=$('edTxt');if(b)b.classList.toggle('on',on);$('ed').classList.toggle('editing',on);if(on){$('edAdd').classList.remove('on');$('ed').classList.remove('adding')}else hideHi()}
+function setEditMode(on,boxOnly){const b=$('edTxt');if(ed)ed.boxOnly=!!(on&&boxOnly);if(b)b.classList.toggle('on',on&&!boxOnly);const bb=$('edBox');if(bb)bb.classList.toggle('on',!!(on&&boxOnly));$('ed').classList.toggle('editing',on);if(on){$('edAdd').classList.remove('on');$('ed').classList.remove('adding')}else hideHi()}
 $('edTxt').onclick=async()=>{
   if(!ed||ed.kind!=='pdf')return;
   if($('edTxt').classList.contains('on')){setEditMode(false);edMsg('');return}
@@ -2868,6 +2868,8 @@ $('edTxt').onclick=async()=>{
   setEditMode(true);if(!any)edMsg('No clickable text on this PDF (a scan?). Drag a box over the old entry to cover it, then type the new one.');else edMsg('Click the words you want to change, type the new ones, press Enter. Can’t click them? Drag a box over the old entry to cover it and type the new one. Esc puts the old words back.');
 };
 $('edAdd').addEventListener('click',()=>{if($('edAdd').classList.contains('on'))setEditMode(false)});
+$('edBox').onclick=()=>{if(!ed||ed.kind!=='pdf')return;if($('edBox').classList.contains('on')){setEditMode(false);edMsg('');return}
+  setEditMode(true,true);edMsg('Drag a box over what you want to hide, then type the new words on top and press Enter. Esc cancels a box. Hit Save to lead when done.')};
 // the words on every page, in page units (points, origin bottom-left): where each piece starts, how wide, how big
 async function ensureItems(){
   if(ed.items)return;edMsg('Reading the text…');const mine=ed,items=[];
@@ -2883,7 +2885,7 @@ function itemAt(pg,e){
   return best;
 }
 $('edBody').addEventListener('mousemove',e=>{
-  if(!ed||!$('ed').classList.contains('editing')||e.target.closest('.te'))return hideHi();
+  if(!ed||ed.boxOnly||!$('ed').classList.contains('editing')||e.target.closest('.te'))return hideHi();
   const pg=e.target.closest('.pg');if(!pg)return hideHi();const t=itemAt(pg,e);if(!t)return hideHi();
   if(!tHi){tHi=document.createElement('div');tHi.className='tHi'}if(tHi.parentElement!==pg)pg.appendChild(tHi);
   const sc=+pg.dataset.scale;Object.assign(tHi.style,{left:(t.x-pg.dataset.vx)*sc-1+'px',top:(pg.dataset.vt-t.y-0.95*t.size)*sc+'px',width:t.w*sc+2+'px',height:1.2*t.size*sc+'px'});
@@ -2893,6 +2895,7 @@ $('edBody').addEventListener('click',async e=>{
   if(!ed||!$('ed').classList.contains('editing')||e.target.closest('.te,input,textarea,select,a,button'))return;
   const pg=e.target.closest('.pg');if(!pg)return;
   if(ed.dragged){ed.dragged=false;return}
+  if(ed.boxOnly)return;
   if(+pg.dataset.rot){edMsg('This page is turned sideways, which Edit text can’t handle yet.','err');return}
   const t=itemAt(pg,e);if(!t){edMsg('No text there. To change a flattened or scanned entry, drag a box over it, then type the new words.');return}
   await startEdit(pg,t,e);
