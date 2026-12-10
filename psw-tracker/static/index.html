@@ -4199,7 +4199,8 @@ function invBuild(){const LD=invMode==='lead'?(leads.find(x=>x.id===cur.id)||cur
   const how=psw?`<div class="opts"><div class="opt"><div class="ol">Zelle</div><div class="ov">info@pswinsurance.com</div><div class="on">Send to our email in your bank’s Zelle${ref?'. Memo: '+h(ref):''}</div></div>
     <div class="opt"><div class="ol">Check by email</div><div class="ov">info@pswinsurance.com</div><div class="on">Email us a copy of your check, payable to Pacific Southwest Insurance Services, and we’ll process it electronically${ref?'. Memo: '+h(ref):''}</div></div>
     <div class="opt"><div class="ol">Check by mail</div><div class="ov">Pacific Southwest Insurance Services</div><div class="on">9036 Reseda Blvd., Suite 105, Northridge, CA 91324${ref?'<br>Write '+h(ref)+' on the check':''}</div></div>
-    <div class="opt"><div class="ol">Pay by phone</div><div class="ov">(818)701-1033</div><div class="on">Call our office to pay${ref?'. Have '+h(ref)+' handy':''}</div></div></div>`
+    <div class="opt"><div class="ol">Pay by phone (3.5% fee)</div><div class="ov">(818)701-1033</div><div class="on">Call our office to pay by card${ref?'. Have '+h(ref)+' handy':''}</div></div>
+    <div class="opt wide"><div class="ol">Pay by email link (3.5% fee)</div><div class="ov">info@pswinsurance.com</div><div class="on">Email or call us and we’ll send you a secure link to pay by card${ref?'. Mention '+h(ref):''}</div></div></div>`
     :`<div class="opts"><div class="opt wide"><div class="ol">Pay to</div><div class="ov">${h(payTo)}</div>${g('ppInvPayHow')?`<div class="on">${h(g('ppInvPayHow')).replace(/\n/g,'<br>')}</div>`:''}${ref?`<div class="on">Reference: ${h(ref)}</div>`:''}</div></div>`;
   const meta=[['Invoice #',g('ppInvNo')],['Invoice date',g('ppInvDate')],['Due date',g('ppInvDue')]].filter(([,v])=>v).map(([l,v])=>`<div><div class="ml">${l}</div><div class="mv">${h(v)}</div></div>`).join('');
   const logo=new URL('psw-logo.png',location.href).href;
