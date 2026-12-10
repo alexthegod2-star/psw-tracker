@@ -617,7 +617,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
   <div class="row"><button class="danger" id="clDel" style="margin-right:auto">Delete client</button><button id="clCancel">Cancel</button><button class="pri" id="clSaveStay" title="Saves the client and keeps this page open">Save client</button><button class="pri" id="clSave">Save/close client</button></div>
 </div></div>
 <div class="mbg" id="coDlg" role="dialog" aria-modal="true" aria-labelledby="coTitleH"><div class="mbox" id="coBox" style="width:min(1300px,98vw)">
-  <div class="small" id="coKind" style="font-weight:600"></div><div style="display:flex;gap:10px;align-items:center;margin:2px 0 10px"><h3 id="coTitleH" style="margin:0"></h3><button type="button" id="coRename">Edit name</button></div>
+  <div class="small" id="coKind" style="font-weight:600"></div><div style="display:flex;gap:10px;align-items:center;margin:2px 0 10px"><h3 id="coTitleH" style="margin:0"></h3><button type="button" id="coRename">Edit name</button><span style="margin-left:auto;display:flex;gap:8px"><button type="button" id="coCancelTop">Cancel</button><button type="button" class="pri" id="coSaveTop">Save</button></span></div>
   <div class="coGrid">
     <label for="co_code">Agency code</label><input id="co_code"><span></span>
     <label for="co_naic" class="coNaic">NAIC #</label><input id="co_naic" class="coNaic" inputmode="numeric" maxlength="10"><span class="coNaic"></span>
@@ -3920,7 +3920,7 @@ $('coRename').onclick=async()=>{if(!coCur)return;const old=coCur.name,kind=coCur
     if(pols){document.querySelectorAll(`#polRows [data-p=${pk}]`).forEach(el=>{if(el.value.trim().toLowerCase()===old.toLowerCase())el.value=n});const pb=$(kind==='ga'?'ppCarrier':kind==='fin'?'ppFinCo':'ppCompany');if(pb.value.trim().toLowerCase()===old.toLowerCase())pb.value=n}
     coCur.name=n;$('coTitleH').textContent=n;toast(`Renamed ${old} to ${n}`+(pols?` on ${np} polic${np===1?'y':'ies'}`:''))}
   catch(e){toast(errText(e))}};
-$('coCancel').onclick=closeCo;$('coDlg').addEventListener('click',e=>{if(e.target===$('coDlg'))closeCo()});
+$('coCancel').onclick=closeCo;$('coCancelTop').onclick=()=>$('coCancel').click();$('coSaveTop').onclick=()=>$('coSave').click();$('coDlg').addEventListener('click',e=>{if(e.target===$('coDlg'))closeCo()});
 // M/O next to the phone number: Mobile or Office; click the lit one again to clear it
 // one-letter phone type buttons: each click switches to the next letter in data-opts (M = Mobile, O = Office)
 const tgSet=(b,v)=>{const o=b.dataset.opts.split(',');b.dataset.v=o.includes(v)?v:o[0];b.textContent=b.dataset.v},tgNext=b=>{const o=b.dataset.opts.split(',');tgSet(b,o[(o.indexOf(b.dataset.v)+1)%o.length])};
