@@ -4437,7 +4437,15 @@ const CL_FILL={company:['clCompany','Business name'],busType:['clBusType','Busin
 const NAME_KEEP=new Set(['LLC','LLP','LP','PC','PLLC','DBA','II','III','IV','USA','CPA','DDS','MD']);
 const properName=v=>{v=String(v??'');if(!/[A-Z]/.test(v)||/[a-z]/.test(v))return v;
   return v.toLowerCase().replace(/[a-z0-9]+/g,(w,i,str)=>{const up=w.toUpperCase();if(NAME_KEEP.has(up))return up;if(i>0&&str[i-1]==="'"&&w.length===1)return w;return w[0].toUpperCase()+w.slice(1)})};
-function clApply(o){let n=0;
+// a street box that came back as a whole address ("9036 Reseda Blvd Ste 105, Northridge, CA 91324") is split: street stays, city / state / ZIP go in their own boxes
+const SPLIT_ADDR=a=>{a=String(a??'').replace(/\s*[\r\n]+\s*/g,', ').replace(/\s+/g,' ').trim().replace(/,\s*(USA|US|United States)$/i,'');
+  const m=a.match(/^(.+?),\s*([^,\d]+?),?\s+([A-Za-z]{2})\.?,?\s+(\d{5})(?:-\d{4})?$/)||a.match(/^(.+\b(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|way|ct|court|pl|place|pkwy|parkway|hwy|highway|cir|circle|ter|terrace|trl|trail|sq|square)\b\.?(?:,?\s+(?:#|apt\.?|unit|ste\.?|suite|bldg\.?|fl\.?)\s*[\w-]+)?),?\s+([A-Za-z][A-Za-z .'-]*?),?\s+([A-Za-z]{2})\.?,?\s+(\d{5})(?:-\d{4})?$/i);
+  return m?{street:m[1].trim().replace(/,$/,''),city:m[2].trim(),state:m[3].toUpperCase(),zip:m[4]}:null};
+function clSplitAddr(o){if(!o||typeof o!=='object')return o;o={...o};
+  for(const [a,c,st,z] of [['address','city','state','zip'],['location','locCity','locState','locZip']]){const sp=SPLIT_ADDR(o[a]);if(!sp)continue;
+    o[a]=sp.street;if(!String(o[c]??'').trim())o[c]=sp.city;if(!String(o[st]??'').trim())o[st]=sp.state;if(!String(o[z]??'').trim())o[z]=sp.zip}
+  return o}
+function clApply(o){let n=0;o=clSplitAddr(o);
   // only one phone number in the document (say just home or work): it goes in Cell phone too
   if(o&&typeof o==='object'){const ph=[...new Set(['phone','phone2','workPhone'].map(k=>String(o[k]??'').replace(/\D/g,'')).filter(Boolean))];
     if(ph.length===1&&!String(o.phone??'').trim())o={...o,phone:['phone2','workPhone'].map(k=>String(o[k]??'').trim()).find(Boolean)}}
@@ -4454,7 +4462,7 @@ async function clFillFrom(t,name,img){const m=$('clReadMsg'),from=name?`from ${n
 Reply with only a JSON object with these keys: ${Object.entries(CL_FILL).map(([k,[,l]])=>k+' = '+l).join('; ')}.
 The client is the named insured (or applicant). Their address may be labeled mailing address, insured address, named insured and address, or applicant address; when the document gives only one address for them (even if it's labeled location, premises or property), put it in the mailing address keys.
 On a declarations page the insured's name and address are often an unlabeled block near the top left: a name line, then the street, then "City, ST ZIP". The insurance company's, agent's and claims offices' addresses and phone numbers are never the client's.
-Use "" for anything not stated; never guess. Phone numbers and dates as written.`+(t?'\n\nDocument:\n<<<\n'+t.slice(0,40000)+'\n>>>':'');
+The street address keys hold only the street line (number, street, unit); the city, state and ZIP go in their own keys, never in the street key. Use "" for anything not stated; never guess. Phone numbers and dates as written.`+(t?'\n\nDocument:\n<<<\n'+t.slice(0,40000)+'\n>>>':'');
   $('clReadIn').disabled=$('clPasteGo').disabled=true;m.className='msg';m.textContent='Claude is reading it…';
   let n=0;try{const o=await sample.json(prompt,{modelTier:'quick',...(img?{images:img}:{})});n=o&&typeof o==='object'?clApply(o):0;m.className=n?'msg ok':'msg err';m.textContent=done(n)}
   catch(e){n=t?clApply(clBasic(t)):0;m.className='msg err';m.textContent=sampleErr(e.code)+(n?` Filled ${n} box${n===1?'':'es'}.`:'')}
