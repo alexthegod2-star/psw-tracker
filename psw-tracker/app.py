@@ -158,6 +158,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 @app.on_event("startup")
 def _startup():
     init_db()
+    binder_resolve_victor()
     binder_backfill()
     threading.Thread(target=_text_import_bg, args=(today_start_ts(),), daemon=True).start()  # pick up texts missed today
 
@@ -978,6 +979,24 @@ def binder_sync(c, path, old, new, backfill=False):
             d = json.loads(r["data"])
             if d.get("pid") and now_owner.get(d["pid"]) != owner and not d.get("comPaid") and not d.get("bfPaid"):
                 c.execute("DELETE FROM tracker_docs WHERE path=?", (r["path"],))
+
+
+def binder_resolve_victor():
+    """Victor's bind log is set up for the login "victor". If nobody logs in as that, use the one active person whose login or Admin name starts with Victor."""
+    with db() as c:
+        names = {r["username"]: str(r["name"] or "") for r in c.execute("SELECT username,name FROM users WHERE active=1")}
+    if "victor" in names:
+        return
+    hits = [u for u, n in names.items() if u.lower().startswith("victor") or n.strip().lower().startswith("victor")]
+    if len(hits) != 1:
+        return
+    real = hits[0]
+    BINDER_SHARED[real] = BINDER_SHARED.pop("victor", {"alex"})
+    BINDER_OWNERS.discard("victor")
+    BINDER_OWNERS.add(real)
+    for k, v in list(BINDER_PRODUCERS.items()):
+        if v == "victor":
+            BINDER_PRODUCERS[k] = real
 
 
 def binder_backfill():
