@@ -860,6 +860,8 @@ BINDER_SHARED = {}
 for x in os.environ.get("PSW_BINDER_SHARED", "paul:alex").split(","):
     if ":" in x and x.split(":", 1)[0].strip():
         BINDER_SHARED[x.split(":", 1)[0].strip()] = {v.strip() for v in x.split(":", 1)[1].split("|") if v.strip()}
+# Victor's log is his and Alex's, nobody else's (kept even when PSW_BINDER_SHARED is set on the server without him)
+BINDER_SHARED.setdefault("victor", {"alex"})
 BINDER_OWNERS |= set(BINDER_SHARED)
 
 
@@ -868,6 +870,7 @@ BINDER_PRODUCERS = {}
 for x in os.environ.get("PSW_BINDER_PRODUCERS", "alex:Alex K").split(","):
     if ":" in x:
         BINDER_PRODUCERS[x.split(":", 1)[1].strip().lower()] = x.split(":", 1)[0].strip()
+BINDER_PRODUCERS.setdefault("victor q", "victor")  # a policy whose Producer is "Victor Q" goes in Victor's log
 
 
 def com_pct(c, p):
