@@ -3372,7 +3372,15 @@ $('acordSec').addEventListener('click',async e=>{
     if(forms==='131'){v=build131(C,data,fields,checks,today);filled.push(await C.fillPdf(await acord131Tpl(),'131',v,PDFLib))}
     else{v=C.buildValues(data,Object.assign({},C.DEFAULT_SETTINGS),{today,customer_id:''});if(v['130'])titles.forEach((t,i)=>{if(t)v['130'][`ind${i+1}_title`]=t});
       if(v['130'])cls.forEach((r,i)=>{const a=v['130'],k=`r${i+1}_`,pm=r.payroll.match(/^\$?\s*[\d,.]+\s*(k|m|mil|million|thousand)?\b/i),pn=pm?C.parseMoney(pm[0]):null;
-        a[k+'loc']='1';a[k+'class']=r.code;if(r.desc)a[k+'desc']=r.desc;if(r.ft)a[k+'ft']=r.ft;if(r.pt)a[k+'pt']=r.pt;if(r.payroll)a[k+'payroll']=pn!=null?pn.toLocaleString('en-US'):r.payroll});for(const f of list)filled.push(await sigSwap(await C.fillPdf(b64bytes(acordTpl[f]),f,v[f],PDFLib)))}
+        a[k+'loc']='1';a[k+'class']=r.code;if(r.desc)a[k+'desc']=r.desc;if(r.ft)a[k+'ft']=r.ft;if(r.pt)a[k+'pt']=r.pt;if(r.payroll)a[k+'payroll']=pn!=null?pn.toLocaleString('en-US'):r.payroll});for(const f of list){filled.push(await sigSwap(await C.fillPdf(b64bytes(acordTpl[f]),f,v[f],PDFLib)));
+        // each 140 holds two buildings (pages 1 and 2): a third building goes on a second 140, on its page 1
+        if(f==='140'&&['address','sqft','yr','const','roof','dwelling','bpp','rents'].some(k=>String(fields['b3_'+k]||'').trim())){
+          const f3={};for(const [k,x] of Object.entries(fields))if(!/^b[123]_/.test(k))f3[k]=x;
+          for(const k of Object.keys(fields)){const m=/^b3_(\w+)$/.exec(k);if(m)f3['b1_'+m[1]]=fields[k]}
+          const d3=C.parseQuotePdfFields(f3);d3.eff_date_original=data.eff_date_original;d3.eff_date=data.eff_date;d3.exp_date=data.exp_date;
+          const v3=C.buildValues(d3,Object.assign({},C.DEFAULT_SETTINGS),{today,customer_id:''})['140'];v3.prem_num='3';v3.bldg_num='1';v3.bldg_desc='building 3';
+          const doc3=await PDFLib.PDFDocument.load(await C.fillPdf(b64bytes(acordTpl['140']),'140',v3,PDFLib));doc3.removePage(1); // page 2 would be empty
+          filled.push(await sigSwap(await doc3.save()))}}}
     const bytes=filled.length>1?await C.mergePdfs(filled,PDFLib):filled[0];
     const client=(data.client_name||'Client').replace(/[^A-Za-z0-9 -]+/g,'').replace(/\s+/g,' ').trim()||'Client';
     const name=acordVerName(`${client} ${list.join(' ')}.pdf`);
