@@ -1646,9 +1646,13 @@ $('qsGo').onclick=async()=>{const c=qsCtx,m=$('qsMsg');if(!c)return;const S=QL_S
     edMsg(`Link made for the ${S.name}. Send the email to the customer.`,'ok')}
   catch(err){m.className='msg err';m.textContent=err.message||errText(err)}finally{$('qsGo').disabled=false}};
 // a lead still showing "waiting" asks the server whether the client already sent the link, and catches up if so
-async function qlCheck(id){const q=cur&&cur.qlink;if(!q||q.state!=='sent')return;
+async function qlCheck(id){const q=cur&&cur.qlink;if(q&&q.state&&q.state!=='sent')return;
   try{const r=await fetch('/api/tracker/quote-link?lead='+encodeURIComponent('leads/'+id),{credentials:'same-origin'});const j=await r.json().catch(()=>({}));
-    if(!r.ok||!j.submitted||!cur||cur.id!==id)return;const up={qlink:{state:'done',kind:j.kind||q.kind||'com',sentAt:q.sentAt,doneAt:j.submitted}};
+    if(!r.ok||!cur||cur.id!==id)return;
+    // a lead whose own record lost the quote link note (but the server still has the link) gets it back, so Update quote sheet / Fill from link again show
+    if(!q){if(!j.exists)return;const up={qlink:{state:j.submitted?'done':'sent',kind:j.kind||'com',sentAt:(j.expires||0)-14*86400,...(j.submitted?{doneAt:j.submitted}:{expires:j.expires})}};
+      cur.qlink=up.qlink;renderQl();if(assets&&!isLocked('lead'))await leadsCol.doc(id).update(up);return}
+    if(!j.submitted)return;const up={qlink:{state:'done',kind:j.kind||q.kind||'com',sentAt:q.sentAt,doneAt:j.submitted}};
     cur.qlink=up.qlink;renderQl();if(assets&&!isLocked('lead'))await leadsCol.doc(id).update(up)}catch(_){}}
 function renderQl(){const q=cur&&cur.qlink,box=$('qlBox');if(!q||!q.state){box.hidden=true;return}box.hidden=false;
   const d=t=>t?fmtDate(new Date(t*1000).toISOString().slice(0,10)):'';
