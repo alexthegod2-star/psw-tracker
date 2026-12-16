@@ -1531,7 +1531,8 @@ function qlForm(){const out=[];
   return out}
 const latestQs=()=>[...((cur&&cur.files)||[])].reverse().find(x=>/ com quote sheet\.pdf$/i.test(x.name));
 // every box on a PSW quote sheet PDF, by key (text boxes are f_<key>, building/grid boxes are the key itself)
-async function readQsValues(f){await loadJs(CDN+'pdf-lib/1.17.1/pdf-lib.min.js');const pdf=await PDFLib.PDFDocument.load(await fileBytes(f)),v={};
+async function readQsValues(f){return readQsBytes(await fileBytes(f))}
+async function readQsBytes(raw){await loadJs(CDN+'pdf-lib/1.17.1/pdf-lib.min.js');const pdf=await PDFLib.PDFDocument.load(raw),v={};
   for(const fl of pdf.getForm().getFields()){const n=fl.getName().replace(/^f_/,'');
     if(fl instanceof PDFLib.PDFTextField)v[n]=fl.getText()||'';else if(fl instanceof PDFLib.PDFCheckBox)v[n]=fl.isChecked()?'Yes':'';else if(fl instanceof PDFLib.PDFRadioGroup||fl instanceof PDFLib.PDFDropdown)v[n]=[].concat(fl.getSelected()||'')[0]||''}
   return v}
@@ -1657,7 +1658,7 @@ function renderQl(){const q=cur&&cur.qlink,box=$('qlBox');if(!q||!q.state){box.h
 $('qlApply').onclick=async()=>{if(isLocked('lead'))return toast('This lead is view-only right now.');const b=$('qlApply'),m=$('qlMsg');b.disabled=true;m.className='msg';m.textContent='Updating the quote sheet…';
   try{const r=await fetch('/api/tracker/quote-link?lead='+encodeURIComponent('leads/'+cur.id),{credentials:'same-origin'});const j=await r.json().catch(()=>({}));
     if(!r.ok||!j.answers)throw new Error('The client’s answers weren’t found.');
-    const kind=j.kind||(cur.qlink&&cur.qlink.kind)||'com',S=QL_SHEETS[kind]||QL_SHEETS.com,qs=[...(cur.files||[])].reverse().find(x=>S.re.test(x.name));let v={};if(qs)try{v=await readQsValues(qs)}catch(_){}
+    const kind=j.kind||(cur.qlink&&cur.qlink.kind)||'com',S=QL_SHEETS[kind]||QL_SHEETS.com,qs=[...(cur.files||[])].reverse().find(x=>S.re.test(x.name));let v={};if(qs)try{v=await readQsValues(qs)}catch(_){throw new Error(`Couldn’t read the current ${S.name}, so nothing was changed. Try again.`)}
     const ans={...j.answers},clr=String(ans._cleared||'').split(',').filter(Boolean);delete ans._cleared;const merged={...j.values,...v,...ans};
     // boxes the customer emptied (a driver or vehicle they removed) are emptied on the sheet, and the table rows close up so there are no gaps
     if(clr.length){clr.forEach(k=>{merged[k]=''});S.secs().forEach(s=>{const t=s.table;if(!t)return;const cols=[...t.cols,...(t.cols2||[])].map(c=>c.k),rows=[];
@@ -1669,6 +1670,12 @@ $('qlApply').onclick=async()=>{if(isLocked('lead'))return toast('This lead is vi
     if(kind==='com'||kind==='auto')merged.client_name=merged.client_name||g('company')||person;
     if(kind==='com'){['gross_receipts','payroll','subout'].forEach(k=>{if(ans[k])merged[k]=qsDollars(ans[k])});QS_SECTIONS.forEach(s=>(s.bldg||[]).forEach(f=>[1,2,3].forEach(n=>{const k=`b${n}_${f.k}`;if(f.money&&ans[k])merged[k]=fmtMoney(ans[k])})))}
     const bytes=await S.build(merged),name=qs?qs.name:`${String(merged.client_name||g('company')||person||'New client').replace(/[^A-Za-z0-9 -]+/g,'').replace(/\s+/g,' ').trim()} ${S.name}.pdf`;
+    // nothing that was already on the sheet may disappear: read the new sheet back and stop if a box that had an answer is now empty
+    if(qs){const back=await readQsBytes(bytes),inTable=new Set();if(clr.length)S.secs().forEach(sc=>{const t=sc.table;if(t)[...t.cols,...(t.cols2||[])].forEach(c=>{for(let i=1;i<=t.rows;i++)inTable.add(`${t.prefix}${i}_${c.k}`)})});
+      const lost=Object.keys(v).filter(k=>String(v[k]||'').trim()&&String(merged[k]||'').trim()&&!inTable.has(k)&&!String(back[k]||'').trim());
+      if(lost.length)throw new Error(`The new sheet would have lost ${lost.length} filled-in box${lost.length>1?'es':''} (${lost.slice(0,5).join(', ')}), so nothing was changed.`)}
+    // keep the sheet as it was before this update, in case something looks wrong
+    if(qs){try{const prev=await fileBytes(qs);await uploadOne(new File([prev],qs.name.replace(/\.pdf$/i,'')+' - before link update.pdf',{type:'application/pdf'}))}catch(_){}}
     if((await uploadOne(new File([bytes],name,{type:'application/pdf'})))!==true)throw new Error('The new quote sheet couldn’t be attached (see Files below).');
     // empty lead boxes take the client's answers too
     const up={qlink:{...cur.qlink,applied:true}},put=(k,x)=>{if(x&&!String(cur[k]||'').trim()){up[k]=x;$(k).value=x}};
