@@ -5000,7 +5000,11 @@ async function sgLines(page,vp){const ops=await page.getOperatorList(),O=pdfjsLi
   return out}
 async function signGuess(pdf){const out=[];
   for(let p=1;p<=pdf.numPages;p++){const page=await pdf.getPage(p),vp=page.getViewport({scale:1}),tc=await page.getTextContent();let lines=[];try{lines=await sgLines(page,vp)}catch(_){}
-    const items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>{const t=pdfjsLib.Util.transform(vp.transform,it.transform),h=Math.hypot(t[2],t[3])||8;return {s:it.str.trim(),x:t[4],y:t[5],h,w:it.width||it.str.length*h*.5}});
+    const items=tc.items.filter(it=>it.str&&it.str.trim()).flatMap(it=>{const t=pdfjsLib.Util.transform(vp.transform,it.transform),h=Math.hypot(t[2],t[3])||8,W=it.width||it.str.length*h*.5;
+      // labels typed in one run with wide gaps ("Signature      Title      Date") are separate labels
+      if(/\S\s{4,}\S/.test(it.str)&&it.str.trim().length>0){const out=[],re=/\S+(?:\s\S+)*/g;let m;while((m=re.exec(it.str))){const x0=t[4]+W*m.index/it.str.length,w=W*m[0].length/it.str.length;out.push({s:m[0],x:x0,y:t[5],h,w})}return out}
+      return [{s:it.str.trim(),x:t[4],y:t[5],h,w:W}]});
+    lines=lines.concat(items.filter(o=>/^_{4,}$/.test(o.s)&&o.w>40).map(o=>({x1:o.x,x2:o.x+o.w,y:o.y+1}))); // a line typed with underscores counts as a drawn line
     const tagged=sgTags(items,p);if(tagged.length){out.push(...tagged);continue} // the form says exactly where, so use that
     // "Signature: ____" (a line to the right) -> on that line; a caption under a signature line with room above it -> above the line; a label at the top of a box (ACORD) -> under the label
     const spot=(it,kind)=>{const[w,h]=SG_SZ[kind];
