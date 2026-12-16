@@ -1652,8 +1652,8 @@ async function qlCheck(id){const q=cur&&cur.qlink;if(!q||q.state!=='sent')return
     cur.qlink=up.qlink;renderQl();if(assets&&!isLocked('lead'))await leadsCol.doc(id).update(up)}catch(_){}}
 function renderQl(){const q=cur&&cur.qlink,box=$('qlBox');if(!q||!q.state){box.hidden=true;return}box.hidden=false;
   const d=t=>t?fmtDate(new Date(t*1000).toISOString().slice(0,10)):'';
-  const sn=q.kind&&QL_SHEETS[q.kind]?QL_SHEETS[q.kind].name:'quote sheet';if(q.state==='done'&&!q.applied){$('qlTxt').innerHTML=`<b>The client filled in the ${esc(sn)} link</b> on ${esc(d(q.doneAt))}.`;$('qlApply').hidden=false}
-  else if(q.state==='done'){$('qlTxt').textContent=`The client’s quote link answers are on the quote sheet (${d(q.doneAt)}).`;$('qlApply').hidden=true}
+  const sn=q.kind&&QL_SHEETS[q.kind]?QL_SHEETS[q.kind].name:'quote sheet';if(q.state==='done'&&!q.applied){$('qlTxt').innerHTML=`<b>The client filled in the ${esc(sn)} link</b> on ${esc(d(q.doneAt))}.`;$('qlApply').hidden=false;$('qlApply').textContent='Update quote sheet'}
+  else if(q.state==='done'){$('qlTxt').textContent=`The client’s quote link answers are on the quote sheet (${d(q.doneAt)}). The link’s info stays saved, so you can fill the sheet from it again.`;$('qlApply').hidden=false;$('qlApply').textContent='Fill from link again'}
   else{const exp=(q.expires||0)*1000<Date.now();$('qlTxt').textContent=exp?`The quote link sent ${d(q.sentAt)} expired without an answer.`:`Quote link sent ${d(q.sentAt)}; waiting for the client.`;$('qlApply').hidden=true}}
 $('qlApply').onclick=async()=>{if(isLocked('lead'))return toast('This lead is view-only right now.');const b=$('qlApply'),m=$('qlMsg');b.disabled=true;m.className='msg';m.textContent='Updating the quote sheet…';
   try{const r=await fetch('/api/tracker/quote-link?lead='+encodeURIComponent('leads/'+cur.id),{credentials:'same-origin'});const j=await r.json().catch(()=>({}));
