@@ -598,6 +598,8 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
     </div>
     <aside class="ppSide clSide">
       <section class="ppCard clFillCard"><div class="ppCardH"><h4>Fill from a document</h4></div>
+        <label class="small" style="display:flex;gap:6px;align-items:center;margin:0 0 6px;cursor:pointer;font-weight:600"><input type="checkbox" id="clFromSaved" style="width:auto;margin:0">Fill from a saved file</label>
+        <div id="clSavedRow" hidden style="display:none;gap:6px;align-items:center;margin:0 0 8px"><select id="clSavedSel" style="flex:1;min-width:0" title="Pick which saved file to fill from"></select><button type="button" class="pri" id="clSavedGo">Fill</button></div>
         <div class="fillTwo"><div class="drop" id="clReadRow"><span style="font-weight:600">Drop an application, quote or dec page here to fill this client, or</span><input type="file" id="clReadIn" accept=".pdf,.docx,.xlsx,.xls,.txt,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/*"></div>
         <div class="fillPaste"><textarea id="clPaste" placeholder="Or paste the client’s details here (an email, a signature, an application…)"></textarea><button type="button" class="pri" id="clPasteGo">Fill from text</button></div></div>
         <div class="msg" id="clReadMsg"></div></section>
@@ -4391,7 +4393,7 @@ $('lrecBtn').onclick=e=>{e.stopPropagation();const p=$('lrecPop');if(p.hidden){l
 $('lrecPop').addEventListener('click',e=>{const b=e.target.closest('[data-lrec]');if(!b)return;$('lrecPop').hidden=true;const l=leads.find(x=>x.id===b.dataset.lrec);if(l)openLead(l)});
 document.addEventListener('click',e=>{if(!$('lrecPop').hidden&&!e.target.closest('.recWrap'))$('lrecPop').hidden=true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('lrecPop').hidden)$('lrecPop').hidden=true});
-function openClient(c,preset,quiet){if(c&&c.id)recentAdd(c.id);editClient=c||null;$('clPaste').value='';$('clReadMsg').textContent='';const v=c||preset||{};clBaseRev=(c&&c.rev)||0;clDirty=false;
+function openClient(c,preset,quiet){if(c&&c.id)recentAdd(c.id);editClient=c||null;$('clPaste').value='';$('clFromSaved').checked=false;$('clSavedRow').hidden=true;$('clSavedRow').style.display='none';$('clReadMsg').textContent='';const v=c||preset||{};clBaseRev=(c&&c.rev)||0;clDirty=false;
   setTimeout(()=>{if(c&&editClient===c)lockStart('client','clients/'+c.id,{what:'client',ui:(on,t)=>lockUi($('clientDlg'),$('clLockBar'),on,t),freed:()=>{const fr=clients.find(x=>x.id===c.id);if(fr&&$('clientDlg').classList.contains('on'))openClient(fr,null,true);toast('You can edit this client now')}});else if(!c)lockStop('client')},0);
   $('clientTitleH').textContent=c?'Edit client':'New client';
   [['clCompany','company'],['clDba','dba'],['clFirst','firstName'],['clLast','lastName'],['clPref','preferredName'],['clDob','dob'],['clPhone','phone'],['clEmail','email'],['clPhone2','phone2'],['clEmail2','email2'],['clAddress','address'],['clLocation','location'],['clBusType','busType'],['clWork','workPhone'],['clRel','relationship'],['clCity','city'],['clState','state'],['clZip','zip'],['clLocCity','locCity'],['clLocState','locState'],['clLocZip','locZip'],['clSource','leadSource']].forEach(([id,k])=>$(id).value=v[k]||'');$('clStatus').value=v.status||'Active';$('clWork').value=fmtClPhone($('clWork').value);
@@ -4548,6 +4550,13 @@ async function clRead(f){const m=$('clReadMsg');m.className='msg';m.textContent=
   try{r=await readScan(f,isImg,x=>m.textContent=x)}catch(e){m.className='msg err';m.textContent=`${f.name}: ${e.message||'couldn’t be read.'}`;return}lastFields={};
   if(!r.t&&!r.imgs.length){m.className='msg err';m.textContent=`No words could be read in ${f.name}.`;return}
   await clFillFrom(r.t,f.name,r.imgs.length?r.imgs:null)}
+function clSavedFill(){const on=$('clFromSaved').checked,row=$('clSavedRow');row.hidden=!on;row.style.display=on?'flex':'none';if(!on)return;
+  const all=clFileList().filter(f=>/\.(pdf|docx|xlsx|xls|txt|png|jpe?g|gif|webp)$/i.test(f.name));
+  $('clSavedSel').innerHTML=all.length?all.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join(''):'<option value="">No saved files yet</option>';$('clSavedGo').disabled=!all.length}
+$('clFromSaved').onchange=clSavedFill;
+$('clSavedGo').onclick=async()=>{const f=clFileList().find(x=>x.id===$('clSavedSel').value),m=$('clReadMsg');if(!f){m.className='msg err';m.textContent='Pick a saved file first.';return}
+  $('clSavedGo').disabled=true;try{const bt=await fileBytes(f);await clRead(new File([bt],f.name,{type:f.type||EXT[(f.name.split('.').pop()||'').toLowerCase()]||'application/octet-stream'}))}
+  catch(err){m.className='msg err';m.textContent=`${f.name} couldn’t be read.`}$('clSavedGo').disabled=false};
 $('clReadIn').onchange=()=>{const f=$('clReadIn').files[0];$('clReadIn').value='';if(f)clRead(f)};
 {const fz=$('clReadRow');['dragenter','dragover'].forEach(ev=>fz.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();fz.classList.add('over')}));
  ['dragleave','drop'].forEach(ev=>fz.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();if(ev==='dragleave'&&fz.contains(e.relatedTarget))return;fz.classList.remove('over')}));
