@@ -3572,14 +3572,17 @@ fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).th
  const open=()=>{formOpen(false);$('admMsg').textContent='';$('admLinkRow').hidden=true;$('admDlg').classList.add('on');admLoad()};
  const close=()=>$('admDlg').classList.remove('on');
  // one-time: tick Binding docs Done on every policy that exists now (new policies start unticked)
-$('admAllDone').onclick=async()=>{const m=$('admAllDoneMsg'),need=c=>(c.policies||[]).some(p=>p&&(p.line||p.number||p.company)&&!(p.extra&&p.extra.binding&&p.extra.binding.done===true)),todo=clients.filter(need),n=todo.reduce((a,c)=>a+(c.policies||[]).filter(p=>p&&(p.line||p.number||p.company)&&!(p.extra&&p.extra.binding&&p.extra.binding.done===true)).length,0);
+const bindFlag=async()=>{const u=await fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null);if(!u||!u.username)throw new Error('not signed in');return db.collection('private').doc(u.username).collection('flags').doc('bindAllDone')}; // remembers that the one-time run happened
+const bindFlagShow=async()=>{try{const f=await (await bindFlag()).get();const ran=!!(f&&f.exists);$('admAllDone').hidden=ran;if(ran&&!$('admAllDoneMsg').textContent)$('admAllDoneMsg').textContent='';return ran}catch(_){return false}};
+$('adminBtn').addEventListener('click',bindFlagShow);
+$('admAllDone').onclick=async()=>{const m=$('admAllDoneMsg');if(await bindFlagShow()){m.textContent='This was already done once.';return}const need=c=>(c.policies||[]).some(p=>p&&(p.line||p.number||p.company)&&!(p.extra&&p.extra.binding&&p.extra.binding.done===true)),todo=clients.filter(need),n=todo.reduce((a,c)=>a+(c.policies||[]).filter(p=>p&&(p.line||p.number||p.company)&&!(p.extra&&p.extra.binding&&p.extra.binding.done===true)).length,0);
   if(!n){m.textContent='Every policy is already Done.';return}
   if(!(await sure(`Tick Binding docs Done on ${n} polic${n===1?'y':'ies'} across ${todo.length} client${todo.length===1?'':'s'}? Policies added later start unticked. Each one can be unticked again by hand, but not all at once.`)))return;
   $('admAllDone').disabled=true;let done=0,bad=0;
   for(const c of todo){m.textContent=`Working… ${done}/${todo.length} clients`;
     try{const fr=(await clientsCol.doc(c.id).get()),d=(fr&&(typeof fr.data==='function'?fr.data():fr))||c,pols=(d.policies||c.policies||[]).map(p=>(p&&(p.line||p.number||p.company)&&!(p.extra&&p.extra.binding&&p.extra.binding.done===true))?{...p,extra:{...(p.extra||{}),binding:{...((p.extra||{}).binding||{}),done:true}}}:p);
       await clientsCol.doc(c.id).update({policies:pols,rev:(d.rev||0)+1});done++}catch(e){bad++}}
-  $('admAllDone').disabled=false;m.textContent=bad?`Marked ${done} clients; ${bad} couldn’t be saved. Click again to retry those.`:`Done: ${n} policies marked across ${done} clients.`};
+  $('admAllDone').disabled=false;m.textContent=bad?`Marked ${done} clients; ${bad} couldn’t be saved. Click again to retry those.`:`Done: ${n} policies marked across ${done} clients.`;if(!bad){try{await (await bindFlag()).set({at:new Date().toISOString(),policies:n,clients:done});$('admAllDone').hidden=true;m.textContent=`Done: ${n} policies marked across ${done} clients. This button is now gone for good.`}catch(_){}}};
 $('adminBtn').onclick=open;$('admClose').onclick=close;$('admDlg').addEventListener('click',e=>{if(e.target===$('admDlg'))close()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('admDlg').classList.contains('on')){e.stopImmediatePropagation();close()}},true);
  $('admAdd').onclick=()=>{$('admMsg').textContent='';$('admLinkRow').hidden=true;formOpen(true)};$('admFormCancel').onclick=()=>formOpen(false);
