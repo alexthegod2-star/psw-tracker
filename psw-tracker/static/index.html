@@ -845,6 +845,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
     <label for="ppInvNo">Invoice #</label><input id="ppInvNo" data-inv="invNo">
     <label for="ppInvDate">Invoice date</label><input id="ppInvDate" data-inv="invDate" inputmode="numeric" maxlength="10" placeholder="MM/DD/YYYY">
     <label for="ppInvDue">Due date</label><input id="ppInvDue" data-inv="invDue" inputmode="numeric" maxlength="10" placeholder="MM/DD/YYYY">
+    <label for="ppInvBillTo">Bill to</label><textarea id="ppInvBillTo" data-inv="invBillTo" rows="3" placeholder="Blank = the client (name and address from the client screen). Type a name and address here to bill someone else." title="Shows under Bill to on the invoice"></textarea>
     <label for="ppInvFor">For</label><input id="ppInvFor" data-inv="invFor" placeholder="What it's for, e.g. General liability policy (blank = nothing shown)" title="Shows under For on the invoice">
     <div id="invItemsWrap" style="grid-column:1/-1"><div class="invIt invItHd"><span>Description</span><span>Amount due</span><span></span></div><div id="invItems"></div>
       <div class="invIt invTotRow"><div class="row" style="justify-content:space-between;align-items:center"><button type="button" id="invAddItem">+ Add another item</button><span class="invTot">Total amount due</span></div><b id="invTotShow"></b><span></span></div></div>
@@ -4300,7 +4301,7 @@ table.l{width:100%;border-collapse:collapse;margin-top:28px}table.l th{text-alig
 <div class="top"><div class="brand"><img src="${logo}" alt="" onerror="this.remove()"><div><b>Pacific Southwest Insurance Services</b><span>9036 Reseda Blvd., Suite 105, Northridge, CA 91324<br>(818)701-1033 · info@pswinsurance.com · CA Lic # 0F41718</span></div></div>
 <div class="ttl"><h1>INVOICE</h1>${isPaid?'<div class="badge p">PAID</div>':g('ppInvPaid')==='Partly paid'?'<div class="badge u">PARTLY PAID</div>':''}</div></div>
 ${meta?`<div class="meta">${meta}</div>`:''}
-<div class="two"><div><h3>Bill to</h3><div>${[co&&'<b>'+h(co)+'</b>',name&&h(name),...g('clAddress').split(/\n/).filter(Boolean).map(h),h([g('clCity'),[g('clState'),g('clZip')].filter(Boolean).join(' ')].filter(Boolean).join(', '))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div>
+<div class="two"><div><h3>Bill to</h3><div>${g('ppInvBillTo')?h(g('ppInvBillTo')).replace(/\n/g,'<br>'):[co&&'<b>'+h(co)+'</b>',name&&h(name),...g('clAddress').split(/\n/).filter(Boolean).map(h),h([g('clCity'),[g('clState'),g('clZip')].filter(Boolean).join(' ')].filter(Boolean).join(', '))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div>
 <div><h3>${LD||g('ppInvFor')?'For':'Policy'}</h3><div>${g('ppInvFor')?h(g('ppInvFor')).replace(/\n/g,'<br>')+(LD?'':'<br>'):LD?'&nbsp;':''}${[[g('ppCompany')||g('ppCarrier')].filter(Boolean).map(h).join(' · '),g('ppNumber')&&'Policy # '+h(g('ppNumber')),(g('ppEff')||g('ppExp'))&&'Term '+h(g('ppEff'))+' to '+h(g('ppExp'))].filter(Boolean).join('<br>')||'&nbsp;'}</div></div></div>
 ${rows?`<table class="l"><tr><th>Description</th><th class="r">Amount</th></tr>${rows}</table>`:''}
 <div class="due"><div class="amt"><span>${items.length>1?'Total amount due':'Amount due'}</span><b>${h(amt)}</b></div></div>
