@@ -300,7 +300,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
     </div>
     <div class="tablewrap">
       <table>
-        <thead><tr><th data-ck="name">Client</th><th data-ck="firstName">First</th><th data-ck="lastName">Last</th><th data-ck="phone">Cell</th><th data-ck="email">Email</th><th data-ck="pol">Policies</th><th data-ck="renew">Next renewal</th><th data-ck="agent">Agent</th><th data-ck="createdAt" title="The day the client was added">Created</th></tr></thead>
+        <thead><tr><th data-ck="name">Client</th><th data-ck="firstName">First</th><th data-ck="lastName">Last</th><th data-ck="phone">Cell</th><th data-ck="email">Email</th><th data-ck="pol">Policies</th><th data-ck="renew">Next renewal</th><th data-ck="agent">Agent</th><th data-ck="bind" title="Done when every policy's Binding docs checklist has Done ticked">Binding docs</th><th data-ck="createdAt" title="The day the client was added">Created</th></tr></thead>
         <tbody id="ctb"></tbody>
       </table>
       <div class="empty" id="cempty" hidden></div>
@@ -3716,8 +3716,9 @@ const clCreated=c=>{const d=c.createdAt?new Date(c.createdAt):null;return d&&!is
 clientsCol.onSnapshot(s=>{clients=s.docs.map(d=>({id:d.id,...d.data()}));renderClients();clStaleCheck()},e=>{$('cempty').hidden=false;$('cempty').textContent=errText(e)});
 // client list: click a heading to sort by it, again to reverse; blanks go last; ties fall back to the client name
 let cSortK='name',cSortDir=1;
+const clBind=c=>{const ps=(c.policies||[]).filter(p=>p&&(p.line||p.number||p.company));return ps.length?(ps.every(p=>p.extra&&p.extra.binding&&p.extra.binding.done===true)?'Done':'Not done'):''}; // Done = every policy has its Binding docs Done box ticked
 const pol=c=>(c.policies||[]).map(p=>p.line).filter(Boolean).join(', ')||((c.policies||[]).length?`${c.policies.length}`:'');
-function clCmp(a,b){const v=c=>String(cSortK==='name'?clientName(c):cSortK==='pol'?pol(c):cSortK==='renew'?nextRenew(c)||'':cSortK==='phone'?String(c.phone||'').replace(/\D/g,''):cSortK==='createdAt'?String(c.createdAt||''):c[cSortK]||'').trim().toLowerCase(),va=v(a),vb=v(b);
+function clCmp(a,b){const v=c=>String(cSortK==='name'?clientName(c):cSortK==='pol'?pol(c):cSortK==='renew'?nextRenew(c)||'':cSortK==='phone'?String(c.phone||'').replace(/\D/g,''):cSortK==='createdAt'?String(c.createdAt||''):cSortK==='bind'?clBind(c):c[cSortK]||'').trim().toLowerCase(),va=v(a),vb=v(b);
   if(!va!==!vb)return va?-1:1;return (va.localeCompare(vb,undefined,{numeric:true})*cSortDir)||clientName(a).localeCompare(clientName(b))}
 function renderClients(){
   $('clientCount').textContent=clients.length;
@@ -3732,7 +3733,7 @@ function renderClients(){
     .sort(clCmp);
   document.querySelectorAll('th[data-ck]').forEach(th=>{th.textContent=th.textContent.replace(/ [▲▼]$/,'')+(th.dataset.ck===cSortK?(cSortDir>0?' ▲':' ▼'):'')});
   const nr=c=>{const d=nextRenew(c);return d?`<span class="${d<=new Date(Date.now()+60*864e5).toISOString().slice(0,10)?'due-today':''}">${esc(fmtDate(d))}</span>`:''};
-  $('ctb').innerHTML=rows.map(c=>`<tr data-client="${esc(c.id)}"><td><b>${esc(clientName(c))}</b>${c.dba?`<div class="small">DBA ${esc(c.dba)}</div>`:''}</td><td>${esc(c.firstName)}</td><td>${esc(c.lastName)}</td><td>${esc(fmtClPhone(c.phone))}</td><td>${esc(c.email)}</td><td>${esc(pol(c))}</td><td>${nr(c)}</td><td>${esc(c.agent)}</td><td>${esc(clCreated(c))}</td></tr>`).join('');
+  $('ctb').innerHTML=rows.map(c=>`<tr data-client="${esc(c.id)}"><td><b>${esc(clientName(c))}</b>${c.dba?`<div class="small">DBA ${esc(c.dba)}</div>`:''}</td><td>${esc(c.firstName)}</td><td>${esc(c.lastName)}</td><td>${esc(fmtClPhone(c.phone))}</td><td>${esc(c.email)}</td><td>${esc(pol(c))}</td><td>${nr(c)}</td><td>${esc(c.agent)}</td><td>${esc(clBind(c))}</td><td>${esc(clCreated(c))}</td></tr>`).join('');
   $('ccards').innerHTML=rows.map(c=>`<div class="lc" data-client="${esc(c.id)}"><div class="t">${esc(clientName(c))}</div><div class="m">${[esc([c.firstName,c.lastName].filter(Boolean).join(' ')),esc(fmtClPhone(c.phone)),esc(pol(c)),nextRenew(c)?'renews '+nr(c):'',esc(c.agent),clCreated(c)?'added '+esc(clCreated(c)):''].filter(Boolean).join(' · ')}</div></div>`).join('');
   const ce=$('cempty');ce.hidden=rows.length>0;ce.innerHTML=clients.length?'<b>No matching clients</b>Try a different search.':'<b>No clients yet</b>Click “+ New client”, or open a lead and click “→ PSW Client”.';
 }
