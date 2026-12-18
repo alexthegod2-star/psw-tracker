@@ -53,7 +53,7 @@ function field(f,v){const id='q_'+f.k,val=v[f.k]||'',cls='f'+(f.wide||f.type==='
   if(f.type==='area')return `<div class="${cls}"><label for="${id}">${esc(f.label)}</label><textarea id="${id}">${esc(val)}</textarea></div>`;
   return `<div class="${cls}"><label for="${id}">${esc(f.label)}</label><input id="${id}" value="${esc(val)}"${/email/i.test(f.k)?' type="email"':/phone/i.test(f.k)?' type="tel"':''}></div>`}
 function read(form){const a={};for(const s of form)for(const f of s.fields){const id='q_'+f.k;let v='';
-  if(f.type==='radio'){const r=document.querySelector(`input[name="${id}"]:checked`);v=r?r.value:''}else v=$(id).value;if(String(v).trim())a[f.k]=String(v).trim()}return a}
+  if(f.type==='radio'){const r=document.querySelector(`input[name="${id}"]:checked`);v=r?r.value:''}else{const el=$(id);v=el?el.value:''}if(String(v).trim())a[f.k]=String(v).trim()}return a}
 (async()=>{let d;
   try{const r=await fetch('/api/public/quote/'+encodeURIComponent(tok));if(!r.ok){const e=await r.json().catch(()=>({}));$('app').innerHTML=gone(e.code);return}d=await r.json()}
   catch(e){$('app').innerHTML='<div class="intro"><p class="msg err">Couldn’t load the form. Check your connection and refresh the page.</p></div>';return}
@@ -70,11 +70,21 @@ function read(form){const a={};for(const s of form)for(const f of s.fields){cons
     box.querySelectorAll('input,textarea,select').forEach(el=>{if(el.type==='radio')el.checked=false;else el.value='';const w=el.closest('.f');if(w)w.classList.add('empty')});box.hidden=true;grpBtns()});
   $('app').addEventListener('click',e=>{const b=e.target.closest('.addGrp');if(!b)return;const next=b.closest('.sec').querySelector('.grpBox[hidden]');if(next){next.hidden=false;const i=next.querySelector('input,select,textarea');if(i)i.focus()}grpBtns()});
   $('app').addEventListener('input',e=>{const w=e.target.closest('.f');if(w)w.classList.toggle('empty',!(e.target.type==='radio'||String(e.target.value).trim()))});
+  const thanks=()=>{$('app').innerHTML=`<div class="intro done"><h2>Thank you!</h2><p>Your answers went to ${esc(d.agent||'your agent')}. We’ll be in touch with your quote.</p><p class="small">Questions? Call us at <a href="tel:8187011033">${OFFICE}</a>.</p></div>`;scrollTo(0,0)};
+  const payload=extra=>{const a=read(d.form);return JSON.stringify({answers:a,cleared:d.form.flatMap(s=>s.fields.map(f=>f.k)).filter(k=>String(v[k]||'').trim()&&!a[k]),...extra})};
+  // posts the answers; returns '' when they went through, otherwise a short description of what went wrong
+  const post=async extra=>{try{const r=await fetch('/api/public/quote/'+encodeURIComponent(tok),{method:'POST',headers:{'content-type':'application/json'},body:payload(extra)});
+    if(r.ok)return '';if(r.status===410||r.status===404){const e=await r.json().catch(()=>({}));$('app').innerHTML=gone(e.code);scrollTo(0,0);return null}
+    const e=await r.json().catch(()=>({}));return `Error ${r.status}${e.code?': '+e.code:''}`}catch(e){return 'Problem: '+String(e&&e.message||e).slice(0,160)}};
+  const popup=(err,still)=>{let o=$('errPop');if(o)o.remove();o=document.createElement('div');o.id='errPop';o.style.cssText='position:fixed;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px';
+    o.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:460px;width:100%;padding:18px 18px 14px;box-shadow:0 8px 30px #0005"><h2 style="margin:0 0 8px;font-size:19px">${still?'Still couldn’t send':'Your answers didn’t go through'}</h2><p style="margin:0 0 8px">${still?`Please call us at <a href="tel:8187011033">${OFFICE}</a> and tell us this message:`:'Something went wrong while sending. You can try again, or press <b>Send anyway</b> and your answers will go to your agent together with the error message below.'}</p><p class="small" style="background:#f3f3f3;border-radius:6px;padding:6px 8px;word-break:break-word">${esc(err)}</p><div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px">${still?'<button id="epCopy" type="button">Copy my answers</button>':'<button id="epTry" type="button">Try again</button><button id="epAny" type="button">Send anyway</button>'}<button id="epClose" type="button">Close</button></div><span class="msg" id="epMsg"></span></div>`;
+    document.body.appendChild(o);
+    const close=()=>{o.remove();const b=$('send');if(b)b.disabled=false;const m=$('msg');if(m)m.textContent=''};$('epClose').onclick=close;
+    if(still){$('epCopy').onclick=async()=>{const a=read(d.form),t=d.form.flatMap(s=>s.fields.filter(f=>a[f.k]).map(f=>f.label+': '+a[f.k])).join('\n');try{await navigator.clipboard.writeText(t);$('epMsg').textContent='Copied. You can paste it into a text or email to us.'}catch(_){$('epMsg').textContent='Couldn’t copy. Please call us instead.'}};return}
+    $('epTry').onclick=async()=>{$('epTry').disabled=$('epAny').disabled=true;$('epMsg').textContent='Sending…';const e=await post({});if(e===null)return;if(!e){o.remove();thanks();return}popup(e,false)};
+    $('epAny').onclick=async()=>{$('epTry').disabled=$('epAny').disabled=true;$('epMsg').textContent='Sending…';const e=await post({anyway:true,clientError:err});if(e===null)return;if(!e){o.remove();thanks();return}popup(e,true)}};
   $('send').onclick=async()=>{const b=$('send'),m=$('msg');b.disabled=true;m.className='msg';m.textContent='Sending…';
-    try{const r=await fetch('/api/public/quote/'+encodeURIComponent(tok),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify((()=>{const a=read(d.form);return {answers:a,cleared:d.form.flatMap(s=>s.fields.map(f=>f.k)).filter(k=>String(v[k]||'').trim()&&!a[k])}})())});
-      if(!r.ok){const e=await r.json().catch(()=>({}));if(r.status===410||r.status===404){$('app').innerHTML=gone(e.code);scrollTo(0,0);return}throw new Error()}
-      $('app').innerHTML=`<div class="intro done"><h2>Thank you!</h2><p>Your answers went to ${esc(d.agent||'your agent')}. We’ll be in touch with your quote.</p><p class="small">Questions? Call us at <a href="tel:8187011033">${OFFICE}</a>.</p></div>`;scrollTo(0,0)}
-    catch(e){m.className='msg err';m.textContent='Couldn’t send. Check your connection and try again.';b.disabled=false}}
+    const e=await post({});if(e===null)return;if(!e){thanks();return}m.className='msg err';m.textContent='Couldn’t send.';popup(e,false)}
 })();
 </script>
 </body>
