@@ -2153,21 +2153,35 @@ def st_get(path, params=None):
         return json.loads(r.read() or b"{}")
 
 
+ST_FILE = "https://content.simpletexting.com/content/public-files/"
+
+
 def media_links(items):
-    """SimpleTexting sends a picture as a media ID (or sometimes a link); turn each into a link to the file"""
-    items = [str(m).strip() for m in (items or []) if str(m).strip()][:10]
+    """SimpleTexting sends a picture as a media ID, a link, or an object holding one; turn each into a link to the file.
+    When the media lookup gives nothing, the ID's public file link is used (the same link SimpleTexting's inbox shows)."""
+    flat = []
+    for m in (items or [])[:10]:
+        if isinstance(m, dict):
+            link = next((str(m[k]).strip() for k in ("link", "url", "fileUrl", "contentUrl", "mediaUrl") if re.match(r"https?://", str(m.get(k) or "").strip())), "")
+            flat.append(link or str(m.get("id") or m.get("mediaItemId") or m.get("fileId") or "").strip())
+        else:
+            flat.append(str(m).strip())
+    items = [m for m in flat if m]
     urls = [m for m in items if re.match(r"https?://", m)]
     if urls:
         return list(dict.fromkeys(urls))
     out = []
     for m in items:
+        link = ""
         try:
-            link = (st_get(f"/api/mediaitems/{urllib.parse.quote(m)}") or {}).get("link")
-            if link:
-                out.append(link)
+            link = (st_get(f"/api/mediaitems/{urllib.parse.quote(m)}") or {}).get("link") or ""
         except Exception as e:
             print("media lookup failed:", m, e, flush=True)
-    return out
+        if not link and re.fullmatch(r"[0-9a-fA-F]{24}", m):
+            link = ST_FILE + m
+        if link:
+            out.append(link)
+    return list(dict.fromkeys(out))
 
 
 def text_import(since_ts):
@@ -2194,7 +2208,8 @@ def text_import(since_ts):
             except Exception:
                 at = time.time()
             text = str(m.get("text") or "")[:4000]
-            media = media_links(m.get("mediaItems")) if m.get("mediaItems") else []
+            mi = m.get("mediaItems") or m.get("media") or []
+            media = media_links(mi if isinstance(mi, list) else [mi]) if mi else []
             if not text:
                 text = "[Picture]" if media else "[Picture or attachment, no text]"
             with db() as c:
@@ -2266,6 +2281,8 @@ async def text_hook(token: str, request: Request):
     ph = phone10(_hook_find(b, ("contactPhone", "from", "phone", "contact_phone")))
     text = _hook_find(b, ("text", "message", "body"))[:4000]
     media = media_links(_hook_media(b))
+    if _hook_media(b) and not media:
+        print("incoming text media not turned into a link:", json.dumps(b)[:1500], flush=True)
     if ph and not text:  # a picture (or other attachment) with no words still comes in
         if not media:
             print("incoming text with no words or media link:", json.dumps(b)[:1500], flush=True)
