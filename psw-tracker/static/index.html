@@ -1372,6 +1372,13 @@ AUTO_SECTIONS.forEach(s=>{(s.fields||[]).forEach(f=>{(f.also||[]).forEach(a=>AUT
   if(s.table){const t=s.table,who=t.prefix==='d'?'Driver':t.prefix==='v'?'Vehicle':'AI/lienholder';
     for(let r=1;r<=t.rows;r++)[...t.cols,...(t.cols2||[])].forEach(c=>AUTO_KEYS.push([`${t.prefix}${r}_${c.k}`,`${who} ${r} ${c.label}`+(c.k==='dob'?' (MM/DD/YYYY)':c.k==='activity'?' (driving record, e.g. "Clean, no tickets or accidents 5 yrs")':c.k==='use'?' (where it is garaged)':c.opts?' ('+c.opts.join(' or ')+')':'')]))}});
 const AUTO_PROMPT=AUTO_SECTIONS.map(s=>s.table?(t=>`${t.prefix}N_<col> for ${t.prefix==='d'?'driver':t.prefix==='v'?'vehicle':'additional insured / lienholder'} N (N = 1 to ${t.rows}), cols: `+[...t.cols,...(t.cols2||[])].map(c=>`${c.k} = ${c.label}`+(c.k==='dob'?' (MM/DD/YYYY)':c.k==='activity'?' (driving record, e.g. "Clean, no tickets or accidents 5 yrs")':c.k==='use'?' (zip code where it is garaged)':c.k==='model'?' (model only; VIN goes in vin)':c.opts?' ('+c.opts.join(' or ')+')':'')).join('; '))(s.table):AUTO_KEYS.filter(([k])=>(s.fields||[]).some(f=>f.k===k||f.pair===k||(f.also||[]).some(a=>a.k===k))).map(([k,l])=>k+' = '+l).join('\n')).join('\n');
+// personal auto sheet: the same {key, label} list, for its "Fill this sheet from a file" box
+const PAUTO_KEYS=[],pHint=(k,o)=>(/date|dob|_exp$/.test(k)?' (MM/DD/YYYY)':o?' ('+o.join(' or ')+')':'');
+PAUTO_SECTIONS.forEach(s=>{(s.fields||[]).forEach(f=>{
+    if(f.k==='ins_first'){PAUTO_KEYS.push(['ins_first','Named insured first name'],['ins_last','Named insured last name']);return}
+    PAUTO_KEYS.push([f.k,f.label+(f.k==='garaging_address'?'':pHint(f.k,f.opts))]);if(f.pair)PAUTO_KEYS.push([f.pair,(f.label2||f.pair)+pHint(f.pair,f.opts2)])});
+  if(s.table){const t=s.table,who=t.prefix==='d'?'Driver':'Vehicle';
+    for(let r=1;r<=t.rows;r++)[...t.cols,...(t.cols2||[])].forEach(c=>PAUTO_KEYS.push([`${t.prefix}${r}_${c.k}`,`${who} ${r} ${c.label}`+(c.k==='dob'?' (MM/DD/YYYY)':c.k==='activity'?' (driving record, e.g. "Clean, no tickets or accidents 5 yrs")':c.k==='rel'?' (Self, Spouse, Child, Parent or Other)':c.k==='zip'?' (zip code where it is kept)':c.k==='model'?' (model only; VIN goes in vin)':c.opts?' ('+c.opts.join(' or ')+')':'')]))}});
 // a vehicle's zip comes from the business address unless one was given
 const zipOf=a=>{const m=String(a||'').match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/s);return m?m[1]:''};
 const VEH_KEYS=['year','make','model','body','vin','value','gvw','radius'];
@@ -2447,7 +2454,7 @@ async function openEditor(f,opt){
   {const home=/ personal home quote sheet\.pdf$/i.test(f.name);if((sheetKind(f.name)||home)&&assets&&cur&&cur.id&&!sheetChecked.has(f.id)){const up=home?await upgradeHome(f):await upgradeAuto(f);if(up===true){const nf=(cur.files||[]).find(x=>x.name===f.name);if(nf)f=nf}sheetChecked.add(f.id)}}
   const kind=/pdf/.test(f.type)||/\.pdf$/i.test(f.name)?'pdf':/^image\//.test(f.type)?'img':'text';
   ed={f,kind,notes:[],fields:[],edits:[],dirty:false,save:opt&&opt.save};setEditMode(false);$('edTxt').hidden=$('edBox').hidden=!(kind==='pdf'&&assets&&!ed.save&&!isQuoteSheet(f.name));$('ed').classList.toggle('top',!!ed.save);
-  {const home=assets&&/ personal home quote sheet\.pdf$/i.test(f.name),sup=assets&&/ com quote sheet\.pdf$/i.test(f.name),cauto=assets&&/ com auto quote sheet\.pdf$/i.test(f.name);$('edSide').hidden=!home;$('edQs').hidden=!(sup||cauto);$('edSup').hidden=!sup;$('ed').classList.toggle('side',home||sup||cauto);$('ed').classList.toggle('sideR',sup);$('edDropMsg').textContent='';$('edQsMsg').textContent='';$('edSupMsg').textContent='';$('edQsText').value=''}
+  {const home=assets&&/ personal home quote sheet\.pdf$/i.test(f.name),sup=assets&&/ com quote sheet\.pdf$/i.test(f.name),cauto=assets&&/ (com|personal) auto quote sheet\.pdf$/i.test(f.name);$('edSide').hidden=!home;$('edQs').hidden=!(sup||cauto);$('edSup').hidden=!sup;$('ed').classList.toggle('side',home||sup||cauto);$('ed').classList.toggle('sideR',sup);$('edDropMsg').textContent='';$('edQsMsg').textContent='';$('edSupMsg').textContent='';$('edQsText').value=''}
   $('edName').textContent=f.name;$('edBody').innerHTML='';$('ed').classList.add('on');$('ed').setAttribute('aria-hidden','false');
   $('edSave').hidden=!assets;$('edSaveOnly').hidden=!(assets&&isQuoteSheet(f.name));$('edQl').hidden=!(assets&&!ed.save&&cur&&cur.id&&qlKindOf(f.name)&&(cur.files||[]).some(x=>x.id===f.id));$('edSave').textContent=ed.save?'Save to client':'Save to lead';$('edClose').textContent=assets?'Save/Close':'Close';$('edSave').title=ed.save?'Save this certificate to the client':isQuoteSheet(f.name)?'Save this sheet, and copy its client name, contact, phone, email, lead date and source into the lead':'';$('edDl').hidden=!dl;$('edAdd').hidden=kind==='text'||isQuoteSheet(f.name);$('edAdd').classList.remove('on');$('ed').classList.remove('adding');
   edMsg('Opening…');
@@ -2659,7 +2666,7 @@ function qsBasic(t){const v={},b=basicRead(t),l=b.lead;Object.assign(v,(b.f&&b.f
 // why a Claude call failed, in plain words, for the drop boxes
 const aiWhy=c=>({bad_key:'the server’s key was turned down',bad_model:'the server’s key can’t use the model',unavailable:'Claude didn’t answer',rate_limited:'too many requests just now',too_large:'the file is too big',not_granted:'no key on the server',bad_output:'Claude’s answer was garbled'})[c]||c;
 // Claude's answer as {sheet key: value}: unwraps {"quote":{...}} and the like, and takes a box's label in place of its key
-const qsAuto=()=>!!(ed&&ed.f&&/ com auto quote sheet\.pdf$/i.test(ed.f.name)),qsKeys=()=>qsAuto()?AUTO_KEYS:QS_KEYS; // the fill box works on the com sheet and the com auto sheet
+const qsAuto=()=>!!(ed&&ed.f&&/ com auto quote sheet\.pdf$/i.test(ed.f.name)),qsPauto=()=>!!(ed&&ed.f&&/ personal auto quote sheet\.pdf$/i.test(ed.f.name)),qsKeys=()=>qsAuto()?AUTO_KEYS:qsPauto()?PAUTO_KEYS:QS_KEYS; // the fill box works on the com sheet, the com auto sheet and the personal auto sheet
 const qsLabel=k=>{const l=(qsKeys().find(([q])=>q===k)||[])[1]||k;return l.replace(/\s*\(.*$/,'')};
 function qsAnswers(o){if(!o||typeof o!=='object'||Array.isArray(o))return {};
   const inner=Object.values(o).filter(x=>x&&typeof x==='object'&&!Array.isArray(x));if(inner.length&&inner.length===Object.keys(o).length)o=Object.assign({},...inner);
@@ -2677,14 +2684,15 @@ async function qsTake(f,lead=$('edQsLead').checked){const m=$('edQsMsg'),say=(t,
     if(pics.length&&!imgs.length){scan=true;t=(t+'\n'+await ocrText(pics,say)).trim();if(!t)return say(`No words could be read in ${f.name}.`,'err')}
     if(Object.keys(lastFields).some(k=>/^f_/.test(k))){for(const [k,x] of Object.entries(lastFields))if(/^f_/.test(k))v[k.slice(2)]=x}  // another PSW quote sheet: copy it straight over
     else if(sample){say('Claude is reading it…');
-      try{const o=await sample.json(`You are filling in an insurance agency's ${qsAuto()?'commercial auto':'commercial'} quote sheet from ${imgs.length?`the attached picture${imgs.length>1?'s':''} of a file named "${f.name}"`:`the content of a file named "${f.name}" below`}. Reply with only a JSON object using these keys, each a string, and leave out anything not stated (never guess):
+      try{const o=await sample.json(`You are filling in an insurance agency's ${qsAuto()?'commercial auto':qsPauto()?'personal auto':'commercial'} quote sheet from ${imgs.length?`the attached picture${imgs.length>1?'s':''} of a file named "${f.name}"`:`the content of a file named "${f.name}" below`}. Reply with only a JSON object using these keys, each a string, and leave out anything not stated (never guess):
 ${qsKeys().map(([k,l])=>k+' = '+l).join('\n')}
-The customer is the business wanting insurance, not the agent, carrier or sender's signature. Dates as MM/DD/YYYY.${qsAuto()?' Put each driver, vehicle and lienholder in its own numbered row (d1_, d2_…; v1_, v2_…; ai1_…) in the order listed, up to 6 each.':''}${t?'\nContent:\n"""\n'+t.slice(0,40000)+'\n"""':''}`,{modelTier:'quick',...(imgs.length?{images:imgs}:{})});
+${qsPauto()?"The customer is the person wanting car insurance (the named insured), not the agent, carrier or sender's signature. The named insured is usually driver 1 (relation Self); list every other driver after them. A driver's license photo gives name, birth date, sex, address, DL # and DL state. A declarations page or ID card gives the current carrier, limits, vehicles, drivers and when the policy expires.":"The customer is the business wanting insurance, not the agent, carrier or sender's signature."} Dates as MM/DD/YYYY.${qsPauto()?' Put each driver and vehicle in its own numbered row (d1_, d2_…; v1_, v2_…) in the order listed, up to 5 each.':''}${qsAuto()?' Put each driver, vehicle and lienholder in its own numbered row (d1_, d2_…; v1_, v2_…; ai1_…) in the order listed, up to 6 each.':''}${t?'\nContent:\n"""\n'+t.slice(0,40000)+'\n"""':''}`,{modelTier:'quick',...(imgs.length?{images:imgs}:{})});
         v=qsAnswers(o);raw=JSON.stringify(o||{});how=' Claude read it.';
         // com auto: one address for the business also goes in the owner's address (section B) when no separate one was given
         if(qsAuto()&&!v.owner_address&&(v.mailing_address||v.garaging_address))v.owner_address=v.mailing_address||v.garaging_address}
       catch(e){how=` Claude couldn’t read it (${aiWhy(e.code||e.message||'error')}), so only labeled lines were read.`;if(!t&&!pics.length)throw e;if(!t)t=(await ocrText(pics,say)).trim();v=qsBasic(t)}}
     else v=qsBasic(t);
+    if(qsPauto()){if(v.contact_first&&!v.ins_first)v.ins_first=v.contact_first;if(v.contact_last&&!v.ins_last)v.ins_last=v.contact_last}
     lastFields={};const L=document.querySelector('#edBody .annotationLayer'),keep={},had=[],today=mdy(new Date()),yr=mdy(new Date(new Date().getFullYear()+1,new Date().getMonth(),new Date().getDate()));
     for(const [k,x] of Object.entries(v)){const s=x==null?'':String(x).trim();if(!s||!qsKeys().some(([q])=>q===k))continue;
       const el=L&&L.querySelector(`[name="f_${k}"]`),cur0=el&&el.type!=='radio'&&el.type!=='checkbox'?String(el.value||'').trim():'';
@@ -2692,7 +2700,7 @@ The customer is the business wanting insurance, not the agent, carrier or sender
       if(cur0&&!(k==='eff_date'&&cur0===today)&&!(k==='exp_date'&&cur0===yr)){if(cur0!==s)had.push(qsLabel(k));continue}keep[k]=k==='phone'?fmtPhone(s):s}
     const n=edPut(keep),kept=had.length?` Already filled, so left alone: ${had.slice(0,8).join(', ')}${had.length>8?'…':''}.`:'';
     // "Also fill lead" ticked: copy the sheet's client name, contact, phone, email, lead date and source into the lead and save it
-    let ld='';if(lead){ld=await sheetToLead(sheetVals());if(!ld)ld=' Nothing on the sheet for the lead.'}
+    let ld='';if(lead){ld=await sheetToLead(Object.assign(sheetVals(),qsPauto()?{personal:true}:{}));if(!ld)ld=' Nothing on the sheet for the lead.'}
     n?say(`Filled ${n} box${n===1?'':'es'} from ${f.name}. ${scan&&!imgs.length?'It was read from a scan, so check every box closely':'Check them'}, then hit Save to lead.${kept}${how}${ld}`,'ok')
      :say(`Nothing new in ${f.name} for this sheet.${kept}${how}${ld}${raw&&!had.length?` Claude answered: ${raw.slice(0,300)}`:''}`,ld&&/saved the lead/.test(ld)?'ok':'err')}
   catch(e){say(`${f.name}: ${e.code?sampleErr(e.code):'couldn’t be read ('+(e.message||'error')+')'}`,'err')}}
