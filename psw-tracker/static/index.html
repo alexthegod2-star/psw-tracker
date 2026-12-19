@@ -545,7 +545,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
 <div class="mbg" id="taskDlg" role="dialog" aria-modal="true" aria-labelledby="taskTitleH"><div class="mbox" id="taskBox">
   <div class="row" style="align-items:center"><h3 id="taskTitleH" style="margin:0 auto 0 0">New task</h3><label class="tDoneTop" for="tDone" title="Check when the task is finished, then Save task"><input type="checkbox" id="tDone"> Done</label><button class="pri" id="tSaveTop">Save task</button></div>
   <div class="grid">
-    <div><label for="tAssign">Assigned to</label><select id="tAssign"></select></div>
+    <div><label for="tAssign">Assigned to</label><select id="tAssign"></select><select id="tAssign2" aria-label="Also assigned to" style="margin-top:6px"></select></div>
     <div><label for="tDue">Due date</label><input id="tDue" inputmode="numeric" maxlength="10" placeholder="MM/DD/YYYY"></div>
     <div class="full"><label for="tTitle">Task</label><input id="tTitle" placeholder="e.g. Send GL quote to carrier"></div>
     <div><label for="tFirst">First name</label><input id="tFirst"></div>
@@ -1051,7 +1051,7 @@ addEventListener('pagehide',()=>{for(const k in LK){const s=LK[k];if(s.held)navi
 document.querySelectorAll('.lockBar .lockTake').forEach(b=>b.onclick=()=>{const k=b.closest('#clLockBar')?'client':'lead';LK[k]&&LK[k].take()});
 $('closeBtn').onclick=closeLead;$('ov').onclick=closeLead;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('dr').classList.contains('on'))closeLead()});
-const AZ_SELECTS=['tAssign','clAgent','ppProducer','fType','fAssign','tfAssign','cHow','clBusType','tLead','clLead'];
+const AZ_SELECTS=['tAssign','tAssign2','clAgent','ppProducer','fType','fAssign','tfAssign','cHow','clBusType','tLead','clLead'];
 function azSort(el){const os=[...el.querySelectorAll('option')];if(os.length<3)return;const val=el.tagName==='SELECT'?el.value:null;
   const rank=o=>{const v=o.value.trim(),t=(o.textContent||v).trim();return !v||/^(all |everyone|unassigned|no lead|anyone)/i.test(t)?0:/^other$/i.test(t||v)?2:1},key=o=>(o.textContent||o.value).trim().toLowerCase();
   const sorted=[...os].sort((a,b)=>rank(a)-rank(b)||key(a).localeCompare(key(b),undefined,{numeric:true}));if(sorted.every((o,i)=>o===os[i]))return;
@@ -3560,8 +3560,9 @@ document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.cl
 // "Current Open Tasks For Alex K: 3" in the middle of the tab line, for whoever is signed in
 let myName='',myFullName='';const sameAgent=(a,b)=>{const n=s=>String(s||'').toLowerCase().replace(/[^a-z ]/g,' ').trim().split(/\s+/).filter(Boolean),x=n(a),y=n(b);
   return !!x.length&&!!y.length&&x[0]===y[0]&&(x.length<2||y.length<2||x[1][0]===y[1][0])};
+const tWho=t=>[t.assignedTo,t.assignedTo2].map(x=>(x||'').trim()).filter(Boolean).join(', '); // a task can be assigned to two people
 function renderMyTasks(){const el=$('myTasks');if(!myName){el.hidden=true;return}
-  const n=tasks.filter(t=>!t.done&&sameAgent(t.assignedTo,myName)).length;el.hidden=false;el.innerHTML=`Current Open Tasks For ${esc(myName)}: <b>${n}</b>`}
+  const n=tasks.filter(t=>!t.done&&(sameAgent(t.assignedTo,myName)||(t.assignedTo2&&sameAgent(t.assignedTo2,myName)))).length;el.hidden=false;el.innerHTML=`Current Open Tasks For ${esc(myName)}: <b>${n}</b>`}
 $('myTasks').onclick=()=>{setView('tasks');const o=[...$('tfAssign').options].find(x=>x.value&&sameAgent(x.value,myName));if(o)$('tfAssign').value=o.value;$('tfStatus').value='open';renderTasks()};
 fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(u=>{if(!u)return;const nm=String(u.name||u.username||'').trim();
   myFullName=nm;myName=[...AGENTS,...TASK_AGENTS].find(a=>sameAgent(a,nm))||nm;renderMyTasks();$('adminBtn').hidden=!u.owner;canSecrets=!!u.secrets;canPay=!!u.pay;canUnlock=!!u.unlock;$('clPaySec').hidden=!canPay;isOwner=!!u.owner;canDelete=u.delete!==false}).catch(()=>{});
@@ -3654,15 +3655,15 @@ function tCmp(a,b){const k=tSortK,v=t=>k==='priority'?(PRI_ORDER[t.priority]??1)
 function renderTasks(){
   const open=tasks.filter(t=>!t.done).length;$('taskCount').textContent=open;renderMyTasks();renderPpTasks();renderClTasks();
   if(view==='tasks')$('count').textContent=tasks.length?`${open} open task${open===1?'':'s'}, ${tasks.length-open} done`:'No tasks yet';
-  const agents=[...new Set([...TASK_AGENTS,...tasks.map(t=>(t.assignedTo||'').trim()).filter(Boolean)])];opts($('tfAssign'),agents,'Everyone');
+  const agents=[...new Set([...TASK_AGENTS,...tasks.flatMap(t=>[(t.assignedTo||'').trim(),(t.assignedTo2||'').trim()]).filter(Boolean)])];opts($('tfAssign'),agents,'Everyone');
   const q=$('tq').value.trim().toLowerCase(),fa=$('tfAssign').value,st=$('tfStatus').value;
-  const rows=tasks.filter(t=>{if(st==='open'&&t.done)return false;if(st==='done'&&!t.done)return false;if(fa&&t.assignedTo!==fa)return false;
-    if(!q)return true;const l=leads.find(x=>x.id===t.leadId);return [t.title,t.notes,t.assignedTo,t.firstName,t.lastName,t.company,leadName(l)].join(' ').toLowerCase().includes(q)}).sort((a,b)=>tSortK&&((!!a.done-!!b.done)||tCmp(a,b))||taskSort(a,b));
+  const rows=tasks.filter(t=>{if(st==='open'&&t.done)return false;if(st==='done'&&!t.done)return false;if(fa&&t.assignedTo!==fa&&t.assignedTo2!==fa)return false;
+    if(!q)return true;const l=leads.find(x=>x.id===t.leadId);return [t.title,t.notes,t.assignedTo,t.assignedTo2,t.firstName,t.lastName,t.company,leadName(l)].join(' ').toLowerCase().includes(q)}).sort((a,b)=>tSortK&&((!!a.done-!!b.done)||tCmp(a,b))||taskSort(a,b));
   document.querySelectorAll('th[data-tk]').forEach(th=>{th.textContent=th.textContent.replace(/ [▲▼]$/,'')+(th.dataset.tk===tSortK?(tSortDir>0?' ▲':' ▼'):'')});
   const lk=t=>{const l=t.leadId&&leads.find(x=>x.id===t.leadId);return l?`<a class="ln" data-open-lead="${esc(l.id)}">${esc(leadName(l))}</a>`:''};
   const pri=t=>t.priority&&t.priority!=='Normal'?`<span class="chip pri-${esc(t.priority)}">${esc(t.priority)}</span>`:'<span class="small">Normal</span>';
-  $('ttb').innerHTML=rows.map(t=>`<tr data-task="${esc(t.id)}" class="${t.done?'isdone':''}"><td><input type="checkbox" class="tdone" data-done="${esc(t.id)}"${t.done?' checked':''} aria-label="Done"></td><td class="tt">${esc(t.title||'(untitled)')}</td><td>${esc(t.firstName)}</td><td>${esc(t.lastName)}</td><td>${esc(t.company)}</td><td>${lk(t)}</td><td>${esc(t.assignedTo)}</td><td class="${dueCls(t)}">${esc(dueTxt(t))}</td><td>${pri(t)}</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.notes)}</td></tr>`).join('');
-  $('tcards').innerHTML=rows.map(t=>`<div class="lc tli${t.done?' isdone':''}" data-task="${esc(t.id)}"><input type="checkbox" class="tdone" data-done="${esc(t.id)}"${t.done?' checked':''} aria-label="Done"><div style="flex:1;min-width:0"><div class="tt t">${esc(t.title||'(untitled)')}</div><div class="m">${[esc([t.firstName,t.lastName].filter(Boolean).join(' ')),esc(t.company),lk(t),esc(t.assignedTo),t.due?`<span class="${dueCls(t)}">${esc(dueTxt(t))}</span>`:'',t.priority==='High'?pri(t):''].filter(Boolean).join(' · ')}</div></div></div>`).join('');
+  $('ttb').innerHTML=rows.map(t=>`<tr data-task="${esc(t.id)}" class="${t.done?'isdone':''}"><td><input type="checkbox" class="tdone" data-done="${esc(t.id)}"${t.done?' checked':''} aria-label="Done"></td><td class="tt">${esc(t.title||'(untitled)')}</td><td>${esc(t.firstName)}</td><td>${esc(t.lastName)}</td><td>${esc(t.company)}</td><td>${lk(t)}</td><td>${esc(tWho(t))}</td><td class="${dueCls(t)}">${esc(dueTxt(t))}</td><td>${pri(t)}</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.notes)}</td></tr>`).join('');
+  $('tcards').innerHTML=rows.map(t=>`<div class="lc tli${t.done?' isdone':''}" data-task="${esc(t.id)}"><input type="checkbox" class="tdone" data-done="${esc(t.id)}"${t.done?' checked':''} aria-label="Done"><div style="flex:1;min-width:0"><div class="tt t">${esc(t.title||'(untitled)')}</div><div class="m">${[esc([t.firstName,t.lastName].filter(Boolean).join(' ')),esc(t.company),lk(t),esc(tWho(t)),t.due?`<span class="${dueCls(t)}">${esc(dueTxt(t))}</span>`:'',t.priority==='High'?pri(t):''].filter(Boolean).join(' · ')}</div></div></div>`).join('');
   const te=$('tempty');te.hidden=rows.length>0;te.innerHTML=tasks.length?'<b>No matching tasks</b>Try a different filter.':'<b>No tasks yet</b>Click “+ New task” to add one, or add one from a lead.';
 }
 ['tq','tfAssign','tfStatus'].forEach(id=>$(id).addEventListener('input',renderTasks));
@@ -3674,14 +3675,15 @@ const onTaskChange=e=>{const c=e.target.closest('[data-done]');if(c)setDone(c.da
 ['ttb','tcards','leadTasks','ppTasks','clTasks'].forEach(id=>{$(id).addEventListener('click',onTaskClick);$(id).addEventListener('change',onTaskChange)});
 function renderLeadTasks(){if(!cur||!cur.id){$('leadTasks').innerHTML='';$('leadTasksNone').hidden=false;return}
   const rows=tasks.filter(t=>t.leadId===cur.id).sort(taskSort);$('leadTasksNone').hidden=rows.length>0;
-  $('leadTasks').innerHTML=rows.map(t=>`<li class="tli${t.done?' isdone':''}" data-task="${esc(t.id)}"><input type="checkbox" class="tdone" data-done="${esc(t.id)}"${t.done?' checked':''} aria-label="Done"><span class="tt">${esc(t.title||'(untitled)')}</span><span class="small">${esc(t.assignedTo)}</span><span class="small ${dueCls(t)}">${esc(dueTxt(t))}</span></li>`).join('')}
+  $('leadTasks').innerHTML=rows.map(t=>`<li class="tli${t.done?' isdone':''}" data-task="${esc(t.id)}"><input type="checkbox" class="tdone" data-done="${esc(t.id)}"${t.done?' checked':''} aria-label="Done"><span class="tt">${esc(t.title||'(untitled)')}</span><span class="small">${esc(tWho(t))}</span><span class="small ${dueCls(t)}">${esc(dueTxt(t))}</span></li>`).join('')}
 $('leadTaskBtn').onclick=async()=>{if(!(await ensureSaved()))return;openTask(null,{leadId:cur.id,assignedTo:cur.assignedTo||'',firstName:cur.firstName||'',lastName:cur.lastName||'',company:cur.company||''})};
 // picking a lead fills empty first / last name boxes from it
 $('tLead').addEventListener('change',()=>{const l=leads.find(x=>x.id===$('tLead').value);if(!l)return;if(!$('tFirst').value.trim())$('tFirst').value=l.firstName||'';if(!$('tLast').value.trim())$('tLast').value=l.lastName||'';if(!$('tCompany').value.trim())$('tCompany').value=l.company||''});
 function openTask(t,preset){editTask=t||null;const v=t||preset||{};taskLink={pid:v.pid||'',clientId:v.clientId||''}; // a task added from a policy remembers that policy
   $('taskTitleH').textContent=t?'Edit task':'New task';$('tDone').checked=!!v.done;$('tTitle').value=v.title||'';$('tFirst').value=v.firstName||'';$('tLast').value=v.lastName||'';$('tCompany').value=v.company||'';$('tDue').value=fmtDate(v.due||(t?'':todayISO()));$('tPri').value=v.priority||'Normal';$('tNotes').value=v.notes||''; // a new task starts due today
-  const agents=[...new Set([...TASK_AGENTS,...tasks.map(x=>(x.assignedTo||'').trim()),...leads.map(x=>(x.assignedTo||'').trim())].filter(Boolean))];
+  const agents=[...new Set([...TASK_AGENTS,...tasks.flatMap(x=>[(x.assignedTo||'').trim(),(x.assignedTo2||'').trim()]),...leads.map(x=>(x.assignedTo||'').trim())].filter(Boolean))];
   $('tAssign').innerHTML='<option value="">Unassigned</option>'+agents.map(a=>`<option>${esc(a)}</option>`).join('');$('tAssign').value=v.assignedTo||'';
+  $('tAssign2').innerHTML='<option value="">(second person, optional)</option>'+agents.map(a=>`<option>${esc(a)}</option>`).join('');$('tAssign2').value=v.assignedTo2||'';
   const ls=[...leads].sort((a,b)=>leadName(a).localeCompare(leadName(b)));
   $('tLead').innerHTML='<option value="">No lead</option>'+ls.map(l=>`<option value="${esc(l.id)}">${esc(leadName(l))}</option>`).join('');$('tLead').value=v.leadId||'';
   tFiles=[...(v.files||[])];tAdded=[];renderTaskFiles();$('tDel').hidden=!t;$('tDel').textContent='Delete task';delete $('tDel').dataset.arm;$('taskMsg').textContent='';$('tSave').disabled=false;
@@ -3720,7 +3722,7 @@ $('tSaveTop').onclick=()=>$('tSave').click(); // top copy of the bottom Save tas
 $('tTitle').addEventListener('keydown',e=>{if(e.key==='Enter')$('tSave').click()});
 $('tSave').onclick=async()=>{const m=$('taskMsg'),title=$('tTitle').value.trim();if(!title){m.className='msg err';m.textContent='Give the task a name.';$('tTitle').focus();return}
   const raw=$('tDue').value.trim(),iso=raw?typedISO(raw):'';if(raw&&!/^\d{4}-\d\d-\d\d$/.test(iso)){m.className='msg err';m.textContent='Type the due date as MM/DD/YYYY.';$('tDue').focus();return}
-  const data={title,firstName:$('tFirst').value.trim(),lastName:$('tLast').value.trim(),company:$('tCompany').value.trim(),assignedTo:$('tAssign').value,due:iso,priority:$('tPri').value,leadId:$('tLead').value,notes:$('tNotes').value.trim(),files:tFiles};if(taskLink.pid)data.pid=taskLink.pid;if(taskLink.clientId)data.clientId=taskLink.clientId;const gone=((editTask&&editTask.files)||[]).filter(f=>!tFiles.some(x=>x.id===f.id));
+  const data={title,firstName:$('tFirst').value.trim(),lastName:$('tLast').value.trim(),company:$('tCompany').value.trim(),assignedTo:$('tAssign').value||$('tAssign2').value,assignedTo2:$('tAssign').value&&$('tAssign2').value!==$('tAssign').value?$('tAssign2').value:'',due:iso,priority:$('tPri').value,leadId:$('tLead').value,notes:$('tNotes').value.trim(),files:tFiles};if(taskLink.pid)data.pid=taskLink.pid;if(taskLink.clientId)data.clientId=taskLink.clientId;const gone=((editTask&&editTask.files)||[]).filter(f=>!tFiles.some(x=>x.id===f.id));
   $('tSave').disabled=true;m.className='msg';m.textContent='Saving…';
   const dn=$('tDone').checked;if(!editTask||dn!==!!editTask.done){data.done=dn;data.doneAt=dn?new Date().toISOString():''}
   try{if(editTask)await tasksCol.doc(editTask.id).update(data);else{data.done=dn;data.doneAt=dn?new Date().toISOString():'';data.createdAt=new Date().toISOString();if(me)data.createdBy=me;await tasksCol.add(data)}
