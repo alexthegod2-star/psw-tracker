@@ -165,7 +165,7 @@ a.ln{color:var(--acc);cursor:pointer;text-decoration:underline}
 .bchk{display:flex;gap:8px;align-items:center;padding-top:20px}.bchk input{width:auto;flex:none;margin:0;accent-color:var(--ok)}.bchk label{margin:0;font-size:14px;color:var(--ink);font-weight:400;cursor:pointer}
 .bcalc{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-top:12px;background:var(--soft);border-radius:10px;padding:10px}.bcalc span{display:block;font-size:11px;color:var(--mute)}.bcalc b{font-variant-numeric:tabular-nums}
 #bpBox{width:min(640px,100%)}#bpBox textarea{min-height:140px;font-family:ui-monospace,Menlo,monospace;font-size:12px}#bpBox .row{margin-top:10px}#bpBox .row select,#bpBox .row input{width:auto}
-#taskBox{width:min(560px,100%);max-height:calc(100vh - 32px);overflow-y:auto;background:var(--taskbg)}#taskBox .row{justify-content:flex-end;margin-top:14px}#taskBox .grid{margin-top:8px}
+#taskBox{width:min(1120px,100%);max-height:calc(100vh - 32px);overflow-y:auto;background:var(--taskbg)}#taskBox .row{justify-content:flex-end;margin-top:14px}#taskBox .grid{margin-top:8px}
 .msg{font-size:13px;margin-top:6px}
 .msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
 .confirm{display:none;background:var(--soft);border:1px solid var(--bad);border-radius:10px;padding:10px;margin-top:8px}
@@ -549,7 +549,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
   <div class="grid">
     <div><label for="tAssign">Assigned to</label><select id="tAssign"></select><select id="tAssign2" aria-label="Also assigned to" style="margin-top:6px"></select></div>
     <div><label for="tDue">Due date</label><input id="tDue" inputmode="numeric" maxlength="10" placeholder="MM/DD/YYYY"></div>
-    <div class="full"><label for="tTitle">Task</label><input id="tTitle" placeholder="e.g. Send GL quote to carrier"></div>
+    <div class="full"><label for="tTitle">Task</label><textarea id="tTitle" rows="2" placeholder="e.g. Send GL quote to carrier" style="width:100%;box-sizing:border-box;font:inherit;resize:vertical"></textarea></div>
     <div><label for="tFirst">First name</label><input id="tFirst"></div>
     <div><label for="tLast">Last name</label><input id="tLast"></div>
     <div class="full"><label for="tCompany">Company name</label><input id="tCompany"></div>
@@ -3721,7 +3721,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('taskDlg').classL
 $('tDue').addEventListener('input',e=>{const el=e.target;if(e.inputType&&e.inputType.startsWith('delete'))return;const d=el.value.replace(/\D/g,'').slice(0,8);el.value=d.length>4?`${d.slice(0,2)}/${d.slice(2,4)}/${d.slice(4)}`:d.length>2?`${d.slice(0,2)}/${d.slice(2)}`:d});
 $('tDue').addEventListener('blur',()=>{const iso=typedISO($('tDue').value);if(/^\d{4}-\d\d-\d\d$/.test(iso))$('tDue').value=fmtDate(iso)});
 $('tSaveTop').onclick=()=>$('tSave').click(); // top copy of the bottom Save task button
-$('tTitle').addEventListener('keydown',e=>{if(e.key==='Enter')$('tSave').click()});
+$('tTitle').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('tSave').click()}}); // Enter saves; Shift+Enter starts a new line
 $('tSave').onclick=async()=>{const m=$('taskMsg'),title=$('tTitle').value.trim();if(!title){m.className='msg err';m.textContent='Give the task a name.';$('tTitle').focus();return}
   const raw=$('tDue').value.trim(),iso=raw?typedISO(raw):'';if(raw&&!/^\d{4}-\d\d-\d\d$/.test(iso)){m.className='msg err';m.textContent='Type the due date as MM/DD/YYYY.';$('tDue').focus();return}
   const data={title,firstName:$('tFirst').value.trim(),lastName:$('tLast').value.trim(),company:$('tCompany').value.trim(),assignedTo:$('tAssign').value||$('tAssign2').value,assignedTo2:$('tAssign').value&&$('tAssign2').value!==$('tAssign').value?$('tAssign2').value:'',due:iso,priority:$('tPri').value,leadId:$('tLead').value,notes:$('tNotes').value.trim(),files:tFiles};if(taskLink.pid)data.pid=taskLink.pid;if(taskLink.clientId)data.clientId=taskLink.clientId;const gone=((editTask&&editTask.files)||[]).filter(f=>!tFiles.some(x=>x.id===f.id));
