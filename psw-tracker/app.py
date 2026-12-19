@@ -1725,12 +1725,37 @@ def quote_public_get(tok: str):
     return {"title": r["title"], "agent": r["agent"], "form": json.loads(r["form"]), "values": json.loads(r["vals"])}
 
 
+def quote_after_submit(c, r, now, cerr=""):
+    """Marks the lead done and adds the office task for a finished quote link. cerr: an error the customer's form showed (the 'Send anyway' path)."""
+    kind = r["kind"] or "com"
+    d = lead_patch(c, r["lead"], {"qlink": {"state": "done", "kind": kind, "sentAt": r["created"], "doneAt": now}}) or {}
+    who = " ".join(x for x in (d.get("firstName", ""), d.get("lastName", "")) if x).strip() or d.get("company") or r["title"] or "A client"
+    if d.get("company") and d.get("company") not in who:
+        who = f"{who} ({d['company']})"
+    task = {"title": f"{who} filled in the {QL_SHEET.get(kind, 'quote sheet')} link: open the lead and click Update quote sheet",
+            "firstName": d.get("firstName", ""), "lastName": d.get("lastName", ""), "company": d.get("company", ""),
+            "assignedTo": d.get("assignedTo") or r["agent"], "due": time.strftime("%Y-%m-%d"), "priority": "High",
+            "leadId": r["lead"].split("/", 1)[1],
+            "notes": ("Sent with the 'Send anyway' button after the customer's form showed an error: " + cerr) if cerr else "",
+            "files": [], "done": False, "doneAt": "",
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    i = new_id()
+    c.execute("INSERT INTO tracker_docs(path,parent,id,data,updated,updated_by) VALUES(?,?,?,?,?,?)",
+              (f"tasks/{i}", "tasks", i, clean_data(task), now, r["created_by"]))
+    cell = agent_cell(c, task["assignedTo"])
+    bump(c)
+    return who, kind, cell
+
+
 @app.post("/api/public/quote/{tok}")
 async def quote_public_submit(tok: str, request: Request):
     body = await request.json()
     ans = body.get("answers")
     if not isinstance(ans, dict):
         err(400, "bad_data")
+    # "Send anyway": the customer's form hit an error, so the answers are saved first and everything else is best effort
+    anyway = body.get("anyway") is True
+    cerr = re.sub(r"\s+", " ", str(body.get("clientError") or ""))[:300] if anyway else ""
     with db() as c:
         r = open_link(c, tok)
         keys = form_keys(json.loads(r["form"]))
@@ -1743,22 +1768,19 @@ async def quote_public_submit(tok: str, request: Request):
         if c.execute("UPDATE quote_links SET answers=?, submitted=? WHERE token_hash=? AND submitted IS NULL",
                      (json.dumps(ans), now, r["token_hash"])).rowcount != 1:
             err(410, "submitted")
-        kind = r["kind"] or "com"
-        d = lead_patch(c, r["lead"], {"qlink": {"state": "done", "kind": kind, "sentAt": r["created"], "doneAt": now}}) or {}
-        who = " ".join(x for x in (d.get("firstName", ""), d.get("lastName", "")) if x).strip() or d.get("company") or r["title"] or "A client"
-        if d.get("company") and d.get("company") not in who:
-            who = f"{who} ({d['company']})"
-        task = {"title": f"{who} filled in the {QL_SHEET.get(kind, 'quote sheet')} link: open the lead and click Update quote sheet",
-                "firstName": d.get("firstName", ""), "lastName": d.get("lastName", ""), "company": d.get("company", ""),
-                "assignedTo": d.get("assignedTo") or r["agent"], "due": time.strftime("%Y-%m-%d"), "priority": "High",
-                "leadId": r["lead"].split("/", 1)[1], "notes": "", "files": [], "done": False, "doneAt": "",
-                "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-        i = new_id()
-        c.execute("INSERT INTO tracker_docs(path,parent,id,data,updated,updated_by) VALUES(?,?,?,?,?,?)",
-                  (f"tasks/{i}", "tasks", i, clean_data(task), now, r["created_by"]))
-        cell = agent_cell(c, task["assignedTo"])
-        bump(c)
-    quote_done_text(who, kind, cell)
+        if not anyway:
+            who, kind, cell = quote_after_submit(c, r, now)
+    if anyway:
+        try:
+            with db() as c:
+                who, kind, cell = quote_after_submit(c, r, now, cerr)
+        except Exception as e:
+            print("quote send-anyway: the answers are saved but the task couldn't be added:", repr(e)[:300], flush=True)
+            who, kind, cell = (r["title"] or "A client"), (r["kind"] or "com"), ""
+    try:
+        quote_done_text(who, kind, cell)
+    except Exception as e:
+        print("quote done text failed:", repr(e)[:200], flush=True)
     return {"ok": True}
 
 
