@@ -3991,23 +3991,30 @@ $('licT').addEventListener('focusout',e=>{const t=e.target;if(!/^(cost|indCost)$
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('licDlg').classList.contains('on')&&!$('sureDlg').classList.contains('on')){e.stopImmediatePropagation();licClose()}},true);
 
 // ---- Notes: a private notepad per person; “Make task” turns a note into a task ----
-{let noteCol=null,notes=[],noteT=null;
+// Every note is its own record, so changing or deleting one note can never rewrite the others (an old open tab used to overwrite the whole list).
+{let noteCol=null,notes=[];const dirty=new Map();
 const nMsg=(t,k)=>{const m=$('noteMsg');m.className='msg '+(k||'');m.textContent=t||''};
-const nSave=async()=>{if(!noteCol)return;try{await noteCol.doc('list').set({items:notes});nMsg('')}catch(e){nMsg(errText(e),'err')}};
-const nLater=()=>{clearTimeout(noteT);noteT=setTimeout(nSave,600)};
+const nPut=async n=>{if(!noteCol)return;try{await noteCol.doc(n.id).set({text:n.text,at:n.at,...(n.sent?{sent:n.sent}:{})});nMsg('')}catch(e){nMsg(errText(e),'err')}};
+const nFlush=()=>{for(const [id,t] of dirty){clearTimeout(t);const n=notes.find(x=>x.id===id);if(n)nPut(n)}dirty.clear()};
+const nLater=id=>{clearTimeout(dirty.get(id));dirty.set(id,setTimeout(()=>{dirty.delete(id);const n=notes.find(x=>x.id===id);if(n)nPut(n)},600))};
 const nWhen=iso=>{try{return new Date(iso).toLocaleDateString('en-US',{month:'numeric',day:'numeric',year:'numeric'})}catch(_){return ''}};
 function nRender(){const L=$('noteList');if(!notes.length){L.innerHTML='<div class="small" style="padding:8px 2px">No notes yet.</div>';return}
   L.innerHTML=notes.map(n=>`<div class="noteCard" data-n="${esc(n.id)}" style="border:1px solid #e6d36a;border-radius:10px;padding:8px;background:#fff6b8;display:flex;gap:10px;align-items:flex-start"><textarea rows="2" style="flex:1;min-width:0;font-size:15px;overflow-y:auto;resize:vertical;background:#fffbd0;color:#1c1c1c;border:1px solid #e6d36a" title="Click in the note and scroll to read the rest" data-nt>${esc(n.text)}</textarea><div style="display:flex;gap:8px;align-items:center;flex:none;align-self:center"><span class="small" style="width:84px;text-align:center;line-height:1.25"${n.sent?` title="Sent to a task ${esc(nWhen(n.sent))}"`:''}>${esc(nWhen(n.at))}${n.sent?'<br><b>Sent to task</b>':''}</span><button type="button" class="pri" data-nmk style="padding:5px 10px;width:96px">Make task</button><button type="button" data-ndel style="background:#ef8a8a;border-color:#ef8a8a;color:#fff;padding:5px 10px;width:96px">Delete</button></div></div>`).join('')}
-async function nLoad(){if(!noteCol)return;try{const d=await noteCol.doc('list').get();notes=(d.exists&&d.data().items)||[]}catch(e){nMsg(errText(e),'err')}nRender()}
+async function nLoad(){if(!noteCol)return;try{const snap=await noteCol.get();let docs=snap.docs.map(d=>({id:d.id,...d.data()}));
+    // older versions kept every note inside one record called "list": move them into their own records, once
+    const old=docs.find(d=>d.id==='list');if(old){const have=new Set(docs.map(d=>d.id));for(const it of (old.items||[])){if(it&&it.id&&!have.has(it.id)){await noteCol.doc(it.id).set({text:it.text||'',at:it.at||new Date().toISOString(),...(it.sent?{sent:it.sent}:{})});docs.push(it)}}
+      if((old.items||[]).length)await noteCol.doc('list').set({items:[],moved:true})}
+    notes=docs.filter(d=>d.id!=='list'&&typeof d.text==='string').map(d=>({id:d.id,text:d.text,at:d.at||'',sent:d.sent||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));nMsg('')}
+  catch(e){nMsg('Couldn’t load your notes: '+errText(e)+'. Nothing was changed.','err');notes=[]}nRender()}
 $('noteBtn').onclick=async()=>{$('noteDlg').classList.add('on');$('noteNew').value='';nMsg('');await nLoad();setTimeout(()=>$('noteNew').focus(),30)};
-$('noteClose').onclick=()=>{clearTimeout(noteT);nSave();$('noteDlg').classList.remove('on')};
+$('noteClose').onclick=()=>{nFlush();$('noteDlg').classList.remove('on')};
 $('noteDlg').addEventListener('click',e=>{if(e.target===$('noteDlg'))$('noteClose').onclick()});
-const nAdd=async()=>{const t=$('noteNew').value.trim();if(!t){nMsg('Type a note first.','err');return}notes.unshift({id:Math.random().toString(36).slice(2,10)+Date.now().toString(36),text:t,at:new Date().toISOString()});$('noteNew').value='';nRender();await nSave();$('noteNew').focus()};
+const nAdd=async()=>{const t=$('noteNew').value.trim();if(!t){nMsg('Type a note first.','err');return}const n={id:Math.random().toString(36).slice(2,10)+Date.now().toString(36),text:t,at:new Date().toISOString(),sent:''};notes.unshift(n);$('noteNew').value='';nRender();await nPut(n);$('noteNew').focus()};
 $('noteAdd').onclick=nAdd;$('noteNew').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();nAdd()}});
-$('noteList').addEventListener('input',e=>{const ta=e.target.closest('[data-nt]');if(!ta)return;const n=notes.find(x=>x.id===ta.closest('.noteCard').dataset.n);if(n){n.text=ta.value;nLater()}});
+$('noteList').addEventListener('input',e=>{const ta=e.target.closest('[data-nt]');if(!ta)return;const n=notes.find(x=>x.id===ta.closest('.noteCard').dataset.n);if(n){n.text=ta.value;nLater(n.id)}});
 $('noteList').addEventListener('click',async e=>{const card=e.target.closest('.noteCard');if(!card)return;const n=notes.find(x=>x.id===card.dataset.n);if(!n)return;
-  if(e.target.closest('[data-ndel]')){if(!(await sure('Delete this note? This can’t be undone.')))return;notes=notes.filter(x=>x!==n);nRender();await nSave();return}
-  if(e.target.closest('[data-nmk]')){const t=(n.text||'').trim();if(!t)return;const first=t.split(/\n/)[0].slice(0,90);n.sent=new Date().toISOString();nRender();await nSave();openTask(null,{title:first,notes:t.includes('\n')||t.length>90?t:'',assignedTo:''})}});
+  if(e.target.closest('[data-ndel]')){if(!(await sure('Delete this note? This can’t be undone.')))return;clearTimeout(dirty.get(n.id));dirty.delete(n.id);notes=notes.filter(x=>x!==n);nRender();try{await noteCol.doc(n.id).delete()}catch(err){nMsg(errText(err),'err')}return}
+  if(e.target.closest('[data-nmk]')){const t=(n.text||'').trim();if(!t)return;const first=t.split(/\n/)[0].slice(0,90);n.sent=new Date().toISOString();nRender();await nPut(n);openTask(null,{title:first,notes:t.includes('\n')||t.length>90?t:'',assignedTo:''})}});
 fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(u=>{if(!u||!u.username||!db)return;noteCol=db.collection('private').doc(u.username).collection('notes');$('noteBtn').hidden=false}).catch(()=>{})}
 fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(u=>{if(!u||!u.owner||!u.username||!db)return;licCol=db.collection('private').doc(u.username).collection('licenses');$('licBtn').hidden=false}).catch(()=>{});
 let myLogins=new Map(),myLoginCol=null;
