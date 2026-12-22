@@ -3478,7 +3478,7 @@ $('edBody').addEventListener('input',e=>{
 });
 
 /* ---------- binding docs checklist (saved on the lead as binding:{key:true | 'na'}) ---------- */
-const BIND_PAY=['Authorize pay by phone','Authorize invoice','Zelle','eCheck','Mortgage Bill to PSW','Mortgage Bill to Company']; // how the insured paid PSW
+const BIND_PAY=['Authorize pay by phone','Authorize invoice','Zelle','Chase eCheck','Chase ACH','Cash','Mortgage Bill to PSW','Mortgage Bill to Company']; // how the insured paid PSW
 const BIND_HOW={ins_pay_psw:BIND_PAY,financing:['GAAC','IFC','IPS']},bindOpts=(k,v)=>BIND_HOW[k].concat(v&&!BIND_HOW[k].includes(v)?[v]:[]); // a choice saved under an older name (e.g. 'Mortgage bill') stays in the list so it isn't lost // the drop-down next to a checklist item: how they paid / which finance company
 const BIND_DOCS=[['company_app','Company application'],['acords','ACORDs'],['supplemental','Supplemental'],['d1','D1'],['sl2','SL2'],['tria','TRIA'],['financing','Financing'],['bind_request','Email bind request'],['bind_confirmed','Bind request confirmed'],['ins_pay_psw','Ins pay to PSW'],['psw_pay_ga','PSW pay to GA']];
 // Direct pay plan: down payment (up to 8 digits), number of installments (2), installment amount (6); money shows $ and commas
