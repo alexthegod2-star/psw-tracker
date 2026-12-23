@@ -5881,6 +5881,7 @@ document.querySelectorAll('.fmtBar').forEach(bar=>{const ed=$(bar.dataset.for);
     else document.execCommand('insertHTML',false,mlHtml(cd.getData('text/plain')))})});
 const b64of=async b=>{const u=new Uint8Array(b instanceof Blob?await b.arrayBuffer():b);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 $('mlSend').onclick=async()=>{const o=mlCtx;if(!o)return;const to=$('mlTo').value.trim();if(!to){mlSay(ML_ERR.no_recipient,'err');$('mlTo').focus();return}
+  if(!document.querySelector('#mlAtt input:checked,#mlAttSide input:checked')&&!await sure('There is no attachment on this email. Send it anyway?'))return; // No goes back to the email in progress
   const btn=$('mlSend');btn.disabled=true;mlSay('Sending…');
   try{const sig=sigNow();if(sig!==(mailSt.sig||'')){await fetch('/api/mail/signature',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({sig})});mailSt.sig=sig}
     const atts=[];for(const box of document.querySelectorAll('#mlAtt input:checked,#mlAttSide input:checked')){if(box.dataset.mb){const f=o.files.find(x=>x.id===box.dataset.mb);atts.push({blob:f.id,name:f.name})}
