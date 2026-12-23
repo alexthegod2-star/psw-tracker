@@ -2402,7 +2402,13 @@ def ifc_post(payload):
     except urllib.error.HTTPError as e:
         raw = e.read() or b""
         if not raw.strip().startswith(b"{"):
-            return {"IsSuccessful": False, "Errors": [f"IFC answered {e.code}"]}
+            # keep IFC's own explanation (usually an HTML or XML error page): its text, tags removed
+            txt = raw.decode("utf-8", "replace")
+            txt = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", txt)
+            txt = re.sub(r"<[^>]+>", " ", txt)
+            txt = re.sub(r"\s+", " ", html_mod.unescape(txt)).strip()
+            print(f"IFC {e.code}:", txt[:3000], flush=True)
+            return {"IsSuccessful": False, "Errors": [f"IFC answered {e.code}" + (f": {txt[:600]}" if txt else " with no explanation")]}
     try:
         return json.loads(raw.decode("utf-8-sig") or "{}")
     except ValueError:
