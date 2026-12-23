@@ -2373,12 +2373,14 @@ def _text_forward_send(cell, msg):
 
 
 def ifc_cfg():
-    """IFC (PBS) login from the IFC_CONFIG line in .env: base64 of user, password, portfolio code, agent code (one per line)"""
+    """IFC (PBS) login from the IFC_CONFIG line in .env: base64 of user, password, portfolio code, agent code and (optional) the IFC web
+    address to send to, one per line. With no address it goes to IFC's live system; IFC's test system needs its own address."""
     try:
         parts = base64.b64decode(os.environ.get("IFC_CONFIG", "")).decode().replace("\r", "").split("\n")
     except Exception:
         return None
-    parts = (parts + ["", "", "", ""])[:4]
+    parts = [x.strip() for x in (parts + ["", "", "", "", ""])[:5]]
+    parts[4] = parts[4] if re.match(r"https://[^\s]+$", parts[4]) else IFC_URL
     return parts if parts[0] and parts[1] and parts[2] else None
 
 
@@ -2393,8 +2395,8 @@ IFC_TERMS = [("Rate_Chart", 15), ("Earned_Broker_Fee", 15), ("Financed_Broker_Fe
 IFC_URL = "https://www.pbsnetaccess.com/ExternalServices/WS/Common/AccountServices.svc/Rest/PBSAPI"
 
 
-def ifc_post(payload):
-    req = urllib.request.Request(IFC_URL, data=json.dumps(payload).encode("utf-8"), method="POST",
+def ifc_post(payload, url=None):
+    req = urllib.request.Request(url or IFC_URL, data=json.dumps(payload).encode("utf-8"), method="POST",
                                  headers={"content-type": "application/json", "accept": "application/json", "user-agent": "psw-tracker"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -2402,7 +2404,13 @@ def ifc_post(payload):
     except urllib.error.HTTPError as e:
         raw = e.read() or b""
         if not raw.strip().startswith(b"{"):
-            return {"IsSuccessful": False, "Errors": [f"IFC answered {e.code}"]}
+            # keep IFC's own explanation (usually an HTML or XML error page): its text, tags removed
+            txt = raw.decode("utf-8", "replace")
+            txt = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", txt)
+            txt = re.sub(r"<[^>]+>", " ", txt)
+            txt = re.sub(r"\s+", " ", html_mod.unescape(txt)).strip()
+            print(f"IFC {e.code}:", txt[:3000], flush=True)
+            return {"IsSuccessful": False, "Errors": [f"IFC answered {e.code}" + (f": {txt[:600]}" if txt else " with no explanation")]}
     try:
         return json.loads(raw.decode("utf-8-sig") or "{}")
     except ValueError:
@@ -2425,7 +2433,7 @@ async def ifc_quote(request: Request):
     cfg = ifc_cfg()
     if not cfg:
         err(404, "ifc_off")
-    user, pw, portfolio, agent = cfg
+    user, pw, portfolio, agent, url = cfg
     b = await request.json()
     f = b.get("fields") or {}
     val = lambda k, n=40: str(f.get(k) or "").strip()[:n]
@@ -2459,7 +2467,7 @@ async def ifc_quote(request: Request):
                                     "RequestOptions": {"ReturnQuoteInfo": True, "ReturnPFA": False}}}}
     from starlette.concurrency import run_in_threadpool
     try:
-        j = await run_in_threadpool(ifc_post, payload)
+        j = await run_in_threadpool(ifc_post, payload, url)
     except Exception as e:
         return {"ok": False, "errors": ["Couldn't reach IFC: " + str(e)[:200]]}
     q = (((j.get("Data") or {}).get("QuoteResponse") or {}).get("QuoteInformation")) or None
