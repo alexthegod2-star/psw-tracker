@@ -3787,7 +3787,7 @@ function renderClients(){
 $('ctb').closest('table').querySelector('thead').addEventListener('click',e=>{const k=e.target.closest('th')?.dataset.ck;if(!k)return;if(k===cSortK)cSortDir*=-1;else{cSortK=k;cSortDir=1}renderClients()});
 ['ctb','ccards'].forEach(id=>$(id).addEventListener('click',e=>{const r=e.target.closest('[data-client]');if(r)openClient(clients.find(c=>c.id===r.dataset.client))}));
 // policy rows: dates type as MM/DD/YYYY, exp fills in a year after eff
-const LOBS=['Personal Auto','Personal Home','Landlord Home','Renters HO-4','Earthquake','DIC','Secondary Home','Commercial Auto','Commercial Property','General Liability','Workers Comp','Umbrella/Excess','CSLB Bond','BOP'];
+const LOBS=['Personal Auto','Motorcycle','Personal Home','Landlord Home','Renters HO-4','Earthquake','DIC','Secondary Home','Commercial Auto','Commercial Property','General Liability','Workers Comp','Umbrella/Excess','CSLB Bond','BOP'];
 // line of business: type to narrow the list and pick; an older typed-in value (e.g. "GL") is kept as is
 const LOB_RENAMED={'rental dwelling':'Landlord Home','landlord dwelling':'Landlord Home'};// old line names saved on policies show as the new name
 const setLob=(el,v)=>{v=String(v||'').trim();el.value=LOB_RENAMED[v.toLowerCase()]||v};
