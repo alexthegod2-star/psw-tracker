@@ -863,6 +863,8 @@ for x in os.environ.get("PSW_BINDER_SHARED", "paul:alex").split(","):
         BINDER_SHARED[x.split(":", 1)[0].strip()] = {v.strip() for v in x.split(":", 1)[1].split("|") if v.strip()}
 # Victor's log is his and Alex's, nobody else's (kept even when PSW_BINDER_SHARED is set on the server without him)
 BINDER_SHARED.setdefault("victor", {"alex"})
+# Patricia's log is hers and Alex's, nobody else's
+BINDER_SHARED.setdefault("patricia", {"alex"})
 BINDER_OWNERS |= set(BINDER_SHARED)
 
 
@@ -872,6 +874,7 @@ for x in os.environ.get("PSW_BINDER_PRODUCERS", "alex:Alex K").split(","):
     if ":" in x:
         BINDER_PRODUCERS[x.split(":", 1)[1].strip().lower()] = x.split(":", 1)[0].strip()
 BINDER_PRODUCERS.setdefault("victor q", "victor")  # a policy whose Producer is "Victor Q" goes in Victor's log
+BINDER_PRODUCERS.setdefault("patricia g", "patricia")  # a policy whose Producer (or Producer 2) is "Patricia G" goes in Patricia's log
 
 
 def com_pct(c, p):
@@ -886,10 +889,27 @@ def com_pct(c, p):
     return float(x) if re.fullmatch(r"\d+(\.\d+)?", x) else None
 
 
-def binder_owner(p):
-    """The username whose binder log a policy goes to: its producer by name ("Alex K") or username ("alex"), else None."""
-    x = str(p.get("producer") or "").strip().lower()
+def binder_who(x):
+    """The username whose binder log a producer goes to: by name ("Alex K") or username ("alex"), else None."""
+    x = str(x or "").strip().lower()
     return BINDER_PRODUCERS.get(x) or next((u for u in BINDER_PRODUCERS.values() if u.lower() == x), None) if x else None
+
+
+def binder_owners(p):
+    """The binder logs a policy goes to: its Producer's and its Producer 2's (extra.producer2), each once, in that order."""
+    ex = p.get("extra") if isinstance(p.get("extra"), dict) else {}
+    out = []
+    for x in (p.get("producer"), ex.get("producer2")):
+        o = binder_who(x)
+        if o and o not in out:
+            out.append(o)
+    return out
+
+
+def binder_owner(p):
+    """The first binder log a policy goes to (its Producer's, else its Producer 2's), or None."""
+    o = binder_owners(p)
+    return o[0] if o else None
 
 
 def binder_prem(p, key="premium"):
@@ -931,72 +951,75 @@ def binder_sync(c, path, old, new, backfill=False):
     olds = [p for p in (old or {}).get("policies") or [] if isinstance(p, dict)]
     same = lambda p: tuple(str(p.get(k) or "").strip().lower() for k in ("line", "number", "eff", "company"))
     # the producer each policy had before (by pid; older policies got their pid later, so also by line/number/eff/company)
-    was = {**{same(p): binder_owner(p) for p in olds}, **{p.get("pid"): binder_owner(p) for p in olds if p.get("pid")}}
+    was = {**{same(p): set(binder_owners(p)) for p in olds}, **{p.get("pid"): set(binder_owners(p)) for p in olds if p.get("pid")}}
     prev = {p["pid"]: p for p in olds if p.get("pid")}
     name = (new.get("company") or " ".join(x for x in (new.get("firstName"), new.get("lastName")) if x) or "").strip()
     for p in new.get("policies") or []:
         if not isinstance(p, dict) or not p.get("pid"):
             continue
-        owner = binder_owner(p)
-        if not owner:
-            continue
-        col = f"private/{owner}/binder"
-        eff, exp = str(p.get("eff") or ""), str(p.get("exp") or "")
-        term = 1
-        m1, m2 = re.match(r"(\d{4})-(\d\d)", eff), re.match(r"(\d{4})-(\d\d)", exp)
-        if m1 and m2 and (int(m2[1]) - int(m1[1])) * 12 + int(m2[2]) - int(m1[2]) == 6:
-            term = 6
-        prem = binder_prem(p)
-        r = c.execute("SELECT path,data FROM tracker_docs WHERE parent=? AND json_extract(data,'$.pid')=?", (col, p["pid"])).fetchone()
-        if r:  # already in the log: it follows the policy's premium, com %, dates, ... unless that box was changed in the log by hand
-            d = json.loads(r["data"])
-            fields = lambda q: {"eff": str(q.get("eff") or ""), "exp": str(q.get("exp") or ""), "type": q.get("line") or "", "carrier": q.get("company") or "",
-                                "ga": q.get("carrier") or "", "premium": binder_prem(q), "comPct": com_pct(c, q), "bf": binder_prem(q, "pswFee"), "finance": binder_fin(q), "month": binder_month(q) if q.get("eff") else ""}
-            now, before = fields(p), fields(prev.get(p["pid"]) or {})
-            add = {k: v for k, v in now.items() if v not in (None, "") and v != d.get(k) and d.get(k) in (None, "", before[k])}
-            if now["month"] and now["month"] != d.get("month") and d.get("month") == str(d.get("createdAt") or "")[:7]:
-                add["month"] = now["month"]  # entries made before the month followed the eff date sat in the month they were added
-            if add:
-                c.execute("UPDATE tracker_docs SET data=?, updated=?, updated_by='binder' WHERE path=?", (json.dumps({**d, **add}, separators=(",", ":")), time.time(), r["path"]))
-            continue
-        # a new policy, one whose producer was just set to someone with a binder log, or one from BINDER_FROM on that is missing
-        not_new = backfill or owner == was.get(p["pid"], was.get(same(p)))
-        if not_new and (not p.get("eff") or binder_month(p) < BINDER_FROM):
-            continue
-        note = ", ".join(x for x in ("Policy # " + p["number"] if p.get("number") else "", p.get("nb") or "") if x)
-        d = {"name": name or "Client", "month": binder_month(p), "eff": eff, "exp": exp, "type": p.get("line") or "", "carrier": p.get("company") or "",
-             "ga": p.get("carrier") or "", "term": term, "premium": prem, "comPct": com_pct(c, p), "commAmt": None, "yrAmt": None,
-             "bf": binder_prem(p, "pswFee"), "finance": binder_fin(p), "splitPct": None, "notes": note, "comPaid": "", "bfPaid": "", "pid": p["pid"], "clientId": segs[1],
-             "createdAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())}
-        i = new_id()
-        c.execute("INSERT INTO tracker_docs(path,parent,id,data,updated,updated_by) VALUES(?,?,?,?,?,?)",
-                  (f"{col}/{i}", col, i, json.dumps(d, separators=(",", ":")), time.time(), "binder"))
+        for owner in binder_owners(p):  # Producer and Producer 2: the policy goes in each one's log
+            col = f"private/{owner}/binder"
+            eff, exp = str(p.get("eff") or ""), str(p.get("exp") or "")
+            term = 1
+            m1, m2 = re.match(r"(\d{4})-(\d\d)", eff), re.match(r"(\d{4})-(\d\d)", exp)
+            if m1 and m2 and (int(m2[1]) - int(m1[1])) * 12 + int(m2[2]) - int(m1[2]) == 6:
+                term = 6
+            prem = binder_prem(p)
+            r = c.execute("SELECT path,data FROM tracker_docs WHERE parent=? AND json_extract(data,'$.pid')=?", (col, p["pid"])).fetchone()
+            if r:  # already in the log: it follows the policy's premium, com %, dates, ... unless that box was changed in the log by hand
+                d = json.loads(r["data"])
+                fields = lambda q: {"eff": str(q.get("eff") or ""), "exp": str(q.get("exp") or ""), "type": q.get("line") or "", "carrier": q.get("company") or "",
+                                    "ga": q.get("carrier") or "", "premium": binder_prem(q), "comPct": com_pct(c, q), "bf": binder_prem(q, "pswFee"), "finance": binder_fin(q), "month": binder_month(q) if q.get("eff") else ""}
+                now, before = fields(p), fields(prev.get(p["pid"]) or {})
+                add = {k: v for k, v in now.items() if v not in (None, "") and v != d.get(k) and d.get(k) in (None, "", before[k])}
+                if now["month"] and now["month"] != d.get("month") and d.get("month") == str(d.get("createdAt") or "")[:7]:
+                    add["month"] = now["month"]  # entries made before the month followed the eff date sat in the month they were added
+                if add:
+                    c.execute("UPDATE tracker_docs SET data=?, updated=?, updated_by='binder' WHERE path=?", (json.dumps({**d, **add}, separators=(",", ":")), time.time(), r["path"]))
+                continue
+            # a new policy, one whose producer was just set to someone with a binder log, or one from BINDER_FROM on that is missing
+            not_new = backfill or owner in (was.get(p["pid"]) or was.get(same(p)) or set())
+            if not_new and (not p.get("eff") or binder_month(p) < BINDER_FROM):
+                continue
+            note = ", ".join(x for x in ("Policy # " + p["number"] if p.get("number") else "", p.get("nb") or "") if x)
+            d = {"name": name or "Client", "month": binder_month(p), "eff": eff, "exp": exp, "type": p.get("line") or "", "carrier": p.get("company") or "",
+                 "ga": p.get("carrier") or "", "term": term, "premium": prem, "comPct": com_pct(c, p), "commAmt": None, "yrAmt": None,
+                 "bf": binder_prem(p, "pswFee"), "finance": binder_fin(p), "splitPct": None, "notes": note, "comPaid": "", "bfPaid": "", "pid": p["pid"], "clientId": segs[1],
+                 "createdAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())}
+            i = new_id()
+            c.execute("INSERT INTO tracker_docs(path,parent,id,data,updated,updated_by) VALUES(?,?,?,?,?,?)",
+                      (f"{col}/{i}", col, i, json.dumps(d, separators=(",", ":")), time.time(), "binder"))
     # entries this client's policies put in a log whose owner is no longer the producer (or whose policy is gone) leave it, unless marked paid
-    now_owner = {p["pid"]: binder_owner(p) for p in new.get("policies") or [] if isinstance(p, dict) and p.get("pid")}
+    now_owner = {p["pid"]: set(binder_owners(p)) for p in new.get("policies") or [] if isinstance(p, dict) and p.get("pid")}
     for owner in set(BINDER_PRODUCERS.values()):
         col = f"private/{owner}/binder"
         for r in c.execute("SELECT path,data FROM tracker_docs WHERE parent=? AND json_extract(data,'$.clientId')=?", (col, segs[1])).fetchall():
             d = json.loads(r["data"])
-            if d.get("pid") and now_owner.get(d["pid"]) != owner and not d.get("comPaid") and not d.get("bfPaid"):
+            if d.get("pid") and owner not in now_owner.get(d["pid"], set()) and not d.get("comPaid") and not d.get("bfPaid"):
                 c.execute("DELETE FROM tracker_docs WHERE path=?", (r["path"],))
 
 
-def binder_resolve_victor():
-    """Victor's bind log is set up for the login "victor". If nobody logs in as that, use the one active person whose login or Admin name starts with Victor."""
+def binder_resolve(want):
+    """A bind log set up for the login `want` ("victor", "patricia"). If nobody logs in as that, use the one active person whose login or Admin name starts with it."""
     with db() as c:
         names = {r["username"]: str(r["name"] or "") for r in c.execute("SELECT username,name FROM users WHERE active=1")}
-    if "victor" in names:
+    if want in names:
         return
-    hits = [u for u, n in names.items() if u.lower().startswith("victor") or n.strip().lower().startswith("victor")]
-    if len(hits) != 1:
+    hits = [u for u, n in names.items() if u.lower().startswith(want) or n.strip().lower().startswith(want)]
+    if len(hits) != 1 or want not in BINDER_SHARED:
         return
     real = hits[0]
-    BINDER_SHARED[real] = BINDER_SHARED.pop("victor", {"alex"})
-    BINDER_OWNERS.discard("victor")
+    BINDER_SHARED[real] = BINDER_SHARED.pop(want, {"alex"})
+    BINDER_OWNERS.discard(want)
     BINDER_OWNERS.add(real)
     for k, v in list(BINDER_PRODUCERS.items()):
-        if v == "victor":
+        if v == want:
             BINDER_PRODUCERS[k] = real
+
+
+def binder_resolve_victor():
+    binder_resolve("victor")
+    binder_resolve("patricia")
 
 
 def binder_backfill():
