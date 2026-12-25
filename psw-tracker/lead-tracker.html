@@ -423,7 +423,7 @@ button.signBtn{background:#2e9d3e;border-color:#2e9d3e;color:#fff;font-weight:60
       <div class="mpick" id="bindList"></div>
       <label for="bindNotes" style="margin-top:8px">Binding notes</label><textarea id="bindNotes" rows="3" placeholder="Notes about binding this lead"></textarea>
       <div class="msg" id="bindMsg"></div>
-      <div class="row" style="margin-top:10px;align-items:center;gap:8px;justify-content:flex-start;border-top:1px solid var(--line);padding-top:10px"><button type="button" class="pri" id="ldInvOpen">Invoice</button><button type="button" class="pri" id="ldIfcOpen" title="Get a premium finance quote from IFC for this lead">IFC finance quote</button><span class="small" id="ldInvNote"></span></div>
+      <div class="row" style="margin-top:10px;align-items:center;gap:8px;justify-content:flex-start;border-top:1px solid var(--line);padding-top:10px"><button type="button" class="pri" id="ldInvOpen">Invoice</button><button type="button" class="pri" id="ldIfcOpen" title="Get a premium finance quote from IFC for this lead">IFC finance quote</button><button type="button" class="pri" id="ldGaacOpen" title="Pick one of this lead's quotes and fill GAAC's Quote Wizard with it">Fill GAAC</button><span class="small" id="ldInvNote"></span></div>
     </div>
 
     <div class="sec" id="fileSec">
@@ -2324,7 +2324,7 @@ fz.addEventListener('drop',e=>{if(!own(e))addFiles([...(e.dataTransfer.files||[]
 async function addPswFee(f){
   const m=$('feeMsg');if(!f)return;if(!assets){m.className='msg err';m.textContent='File storage isn’t available here.';return}
   if(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf'){m.className='msg err';m.textContent=`${f.name} isn’t a PDF. Drop the carrier’s quote PDF.`;return}
-  const fee=parseFloat(String($('feeAmt').value).replace(/[^\d.]/g,''));if(!(fee>0)){m.className='msg err';m.textContent='Type the PSW Agency Fee amount first.';$('feeAmt').focus();return}
+  const fv=String($('feeAmt').value).trim(),fee=fv?parseFloat(fv.replace(/[^\d.]/g,'')):NaN;if(!(fee>=0)){m.className='msg err';m.textContent='Type the PSW Agency Fee amount first (0 for none).';$('feeAmt').focus();return}
   if(!(await ensureSaved()))return;
   m.className='msg';m.textContent=`Adding the fee to ${f.name}…`;
   try{await Promise.all([loadJs(CDN+'pdf-lib/1.17.1/pdf-lib.min.js'),loadJs(CDN+'pdf.js/3.11.174/pdf.min.js'),loadJs(CDN+'pako/2.1.0/pako.min.js')]);
@@ -4931,6 +4931,60 @@ $('ppFinFill').onclick=async()=>{const s=fillSite();if(!s)return;const data=FILL
   if(!ok){prompt('Copy this (Ctrl+C), then click PSW Fill on the website:',txt);}
   window.open(FILL_SITES[s].url,'_blank','noopener');toast(`Copied ${data.who}. On ${s}'s page, click PSW Fill on your bookmarks bar.`,6000);
   let done=false;try{done=localStorage.getItem('psw-fill-setup')==='1'}catch(_){}if(!done)fillHelp()};
+// ---------- lead: Fill GAAC from one of the lead's quote PDFs (read by the fee tool), then the PSW Fill bookmark fills GAAC's pages ----------
+function gaacLeadDlg(){let d=$('gaacLeadDlg');if(d)return d;d=document.createElement('div');d.className='mbg';d.id='gaacLeadDlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-labelledby','gaacLeadH');
+  d.innerHTML=`<div class="mbox" style="width:min(560px,96vw)"><h3 id="gaacLeadH" style="margin:0 0 8px">Fill GAAC from a quote</h3>
+  <label for="gaacLeadPick" class="small">Quote</label><select id="gaacLeadPick" style="width:100%"></select>
+  <label for="gaacLeadFee" class="small" style="display:block;margin-top:8px">PSW Agency Fee (GAAC's Broker Fee) <span>$</span></label><input id="gaacLeadFee" inputmode="decimal" style="width:120px">
+  <div class="small" style="margin-top:4px;color:var(--muted)">A “for ins” quote already has the fee on it, so its fee is filled in for you.</div>
+  <div class="msg" id="gaacLeadMsg"></div>
+  <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" id="gaacLeadX">Cancel</button><button type="button" class="pri" id="gaacLeadGo">Copy &amp; open GAAC</button></div></div>`;
+  document.body.appendChild(d);d.addEventListener('click',e=>{if(e.target===d)d.classList.remove('on')});$('gaacLeadX').onclick=()=>d.classList.remove('on');
+  $('gaacLeadPick').onchange=()=>{const f=gaacLeadFiles().find(x=>x.id===$('gaacLeadPick').value);gaacLeadQuote=null;$('gaacLeadMsg').textContent='';if(f&&/ for ins\.pdf$/i.test(f.name))gaacLeadRead(f)};
+  $('gaacLeadGo').onclick=gaacLeadGo;return d}
+let gaacLeadQuote=null;
+const gaacLeadFiles=()=>{const fresh=(cur&&leads.find(l=>l.id===cur.id))||cur||{},t=f=>+new Date(f.editedAt||f.at||0)||0;
+  return (fresh.files||[]).filter(f=>/\.pdf$/i.test(f.name||'')&&!isQuoteSheet(f.name)).sort((a,b)=>t(b)-t(a))};
+async function gaacLeadRead(f){const m=$('gaacLeadMsg');m.className='msg';m.textContent=`Reading ${f.name}…`;
+  await Promise.all([loadJs(CDN+'pdf-lib/1.17.1/pdf-lib.min.js'),loadJs(CDN+'pdf.js/3.11.174/pdf.min.js'),loadJs(CDN+'pako/2.1.0/pako.min.js')]);
+  pdfjsLib.GlobalWorkerOptions.workerSrc=CDN+'pdf.js/3.11.174/pdf.worker.min.js';await loadJs('psw-fee.js?t='+Date.now());
+  const q=await PSWFee.read(new Uint8Array(await fileBytes(f)),{ask:sample?(x=>sample.json(x,{modelTier:'quick'})):null,onAi:()=>{m.textContent=`This quote’s layout is new to the fee tool, so Claude is reading ${f.name}…`},
+    ocr:{start:()=>{m.textContent=`${f.name} has text that can’t be copied, so it’s being read from the page images…`},page:(p,n)=>{m.textContent=`Reading ${f.name} from the page images: page ${p} of ${n}…`},read:async cv=>(await (await tess()).recognize(cv)).data}});
+  q.fileId=f.id;gaacLeadQuote=q;if(q.pswFee!=null)$('gaacLeadFee').value=q.pswFee.toFixed(2);
+  m.className='msg ok';m.textContent=`${q.lob||'Quote'}${q.carrier?' – '+q.carrier:''}: premium ${bMoney(q.premium)}, fees ${bMoney(q.earned)}, taxes ${bMoney(q.financed)}${q.pswFee!=null?', PSW fee '+bMoney(q.pswFee):''}.`;
+  if(q.warn){const sp=document.createElement('span');sp.textContent=' '+q.warn;sp.style.color='var(--bad)';m.append(sp)}
+  return q}
+$('ldGaacOpen').onclick=()=>{const fs=gaacLeadFiles();if(!fs.length){toast('Add the carrier’s quote PDF under Files on this lead first',4000);return}
+  const d=gaacLeadDlg();gaacLeadQuote=null;$('gaacLeadMsg').textContent='';$('gaacLeadFee').value=String($('feeAmt').value||'200.00').trim();
+  $('gaacLeadPick').innerHTML=fs.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
+  d.classList.add('on');$('gaacLeadPick').focus();if(/ for ins\.pdf$/i.test(fs[0].name))gaacLeadRead(fs[0]).catch(e=>{$('gaacLeadMsg').className='msg err';$('gaacLeadMsg').textContent=e&&e.message||'Couldn’t read the quote.'})};
+async function gaacLeadGo(){const m=$('gaacLeadMsg'),f=gaacLeadFiles().find(x=>x.id===$('gaacLeadPick').value);if(!f)return;
+  const fv=String($('gaacLeadFee').value).trim(),fee=fv?parseFloat(fv.replace(/[^\d.]/g,'')):NaN;if(!(fee>=0)){m.className='msg err';m.textContent='Type the PSW Agency Fee (0 for none).';$('gaacLeadFee').focus();return}
+  $('gaacLeadGo').disabled=true;
+  try{let q=gaacLeadQuote&&gaacLeadQuote.fileId===f.id?gaacLeadQuote:await gaacLeadRead(f);
+    const val=id=>($(id)&&$(id).value||'').trim(),biz=val('company'),person=[val('firstName'),val('lastName')].filter(Boolean).join(' ');
+    // the mailing address: from the lead's newest quote sheet (the lead has no address boxes)
+    let a1='',a2='',city='',st='',zip='';
+    try{const qs=((cur&&cur.files)||[]).filter(x=>isQuoteSheet(x.name)).sort((a,b)=>{const t=x=>+new Date(x.editedAt||x.at||0)||0;return t(b)-t(a)})[0];
+      if(qs){const sv=sheetValues(await PDFLib.PDFDocument.load(await fileBytes(qs))),a=sv.mailing_address||sv.property_address||sv.garaging_address||sv.address||'',am=/^(.*?),\s*([^,]+?),?\s+([A-Za-z]{2})\.?\s+(\d{5})/.exec(a);
+        if(am){a1=am[1];city=am[2];st=am[3].toUpperCase();zip=am[4]}else a1=a}}catch(_){}
+    if(a1.length>30){const mm=/^(.*?)[,\s]+((?:ste|suite|unit|apt|#|bldg|fl|floor|rm|room)\b.*)$/i.exec(a1);if(mm&&mm[1].length<=30){a1=mm[1];a2=mm[2]}else{const k=a1.lastIndexOf(' ',30);a2=a1.slice(k+1);a1=a1.slice(0,k)}}
+    const ph=(val('workPhone')||val('phone')).replace(/\D/g,'').replace(/^1(?=\d{10}$)/,''),line=String(q.lob||'').toLowerCase(),
+      type=GAAC_TYPES[line]||Object.entries(GAAC_TYPES).find(([k])=>line.includes(k))?.[1]||'',m2=x=>x?x.toFixed(2):'';
+    const name=biz||person||q.insured;
+    const data={who:name,fields:{txtName:name,txtName2:biz&&person?person:'',txtAddress:a1,txtAddress2:a2.slice(0,30),txtCity:city,ddlState:st,txtZip:zip,
+      txtNPA:ph.length===10?ph.slice(0,3):'',txtNXX:ph.length===10?ph.slice(3,6):'',txtLine:ph.length===10?ph.slice(6):'',txtBrokerFee:fee.toFixed(2),
+      txtPolicy:'TBI',ddlType:type,ddlCompany:q.carrier||'',ddlGeneralAgent:q.ga||'',ddlTerm:q.term==='6'||q.term==='12'?q.term:'12',
+      txtPremium:m2(q.premium),txtCommissionPerc:q.comm?(+q.comm).toFixed(2):'',txtMinEarned:q.mep?(+q.mep).toFixed(2):'',txtFinancedTaxes:m2(q.financed),txtEarnedTaxesFees:m2(q.earned)},
+      labels:{ddlType:'Type',ddlCompany:'Company',ddlGeneralAgent:'General Agent',ddlTerm:'Term'}};
+    const txt='PSWFILL:'+JSON.stringify({v:1,site:'GAAC',...data});let ok=true;try{await navigator.clipboard.writeText(txt)}catch(_){ok=false}
+    if(!ok)prompt('Copy this (Ctrl+C), then click PSW Fill on GAAC:',txt);
+    window.open(FILL_SITES.GAAC.url,'_blank','noopener');$('gaacLeadDlg').classList.remove('on');
+    const gaps=[!a1&&'address',!type&&'Type',!q.carrier&&'Company'].filter(Boolean);
+    toast(`Copied ${name} (${f.name}). On GAAC, click PSW Fill on Part 1, then again on the Policies page.${gaps.length?' Fill '+gaps.join(', ')+' by hand.':''}`,8000);
+    let done=false;try{done=localStorage.getItem('psw-fill-setup')==='1'}catch(_){}if(!done)fillHelp()}
+  catch(e){m.className='msg err';m.textContent=`${f.name}: ${e&&e.message?e.message:'couldn’t read the quote'}`}
+  finally{$('gaacLeadGo').disabled=false}}
 $('finReadIn').onchange=()=>{const f=$('finReadIn').files[0];$('finReadIn').value='';if(f)finRead(f)};
 {const fz=$('finReadRow');['dragenter','dragover'].forEach(ev=>fz.addEventListener(ev,e=>{e.preventDefault();fz.classList.add('over')}));
  ['dragleave','drop'].forEach(ev=>fz.addEventListener(ev,e=>{e.preventDefault();if(ev==='dragleave'&&fz.contains(e.relatedTarget))return;fz.classList.remove('over')}));
