@@ -2021,6 +2021,12 @@ async def mail_send(request: Request):
                "attachments": [{"filename": n, "content": base64.b64encode(d).decode(), "content_type": t} for n, t, d in atts]}
     if cc:
         payload["cc"] = cc
+    # a reply from the Email tab: the headers that keep it in the same conversation in Outlook
+    irt = re.sub(r"[\r\n]", " ", str(b.get("inReplyTo") or ""))[:400].strip()
+    refs = re.sub(r"[\r\n]", " ", str(b.get("references") or ""))[:2000].strip()
+    thread = {k: v for k, v in (("In-Reply-To", irt), ("References", refs)) if v}
+    if thread:
+        payload["headers"] = thread
     try:
         resend_post(payload)
     except urllib.error.HTTPError as e:
@@ -2044,6 +2050,8 @@ async def mail_send(request: Request):
     if cc:
         em["Cc"] = ", ".join(cc)
     em["Message-ID"] = make_msgid(domain=MAIL_DOMAIN)
+    for k, v in thread.items():
+        em[k] = v
     em.set_content("This email was sent from the PSW database.")
     em.add_alternative(html, subtype="html")
     for n, t, d in atts:
@@ -2067,7 +2075,361 @@ async def mail_send(request: Request):
         c.execute("INSERT INTO mail_log(user_id,user_name,at,sender,to_,cc,subject,html,files,copied) VALUES(?,?,?,?,?,?,?,?,?,?)",
                   (u["id"], u["name"] or u["username"], time.time(), sender, ", ".join(to), ", ".join(cc), subject, html,
                    json.dumps([n for n, _, _ in atts]), 1 if copied else 0))
+    rf, ru = str(b.get("replyFolder") or ""), str(b.get("replyUid") or "")
+    if rf and re.fullmatch(r"\d{1,12}", ru) and u["username"] in PANEL_OWNERS and not shared:
+        try:
+            def mark(mm):
+                if mm.select(imap_q(rf))[0] == "OK":
+                    mm.uid("STORE", ru, "+FLAGS", "(\\Answered)")
+            inbox_run(request, mark)
+        except Exception:
+            pass
     return {"ok": True, "sentCopy": copied, "relogin": relogin}
+
+
+# ---------- Email tab (the owner only): reads their own mailbox on the mail server (IMAP) with the password saved when they connected.
+# Nothing is moved or deleted; opening an email marks it read, like Outlook. Replies and new emails go out through /api/mail/send.
+INBOX_LOCK = threading.Lock()
+INBOX_CONN = {}  # user id -> (imap connection, last used)
+INBOX_PAGE = 50
+
+
+def imap_utf7_decode(s):
+    """folder names on the mail server are in IMAP's own UTF-7 (&AOk- = é)"""
+    def dec(m):
+        t = m.group(1)
+        if not t:
+            return "&"
+        b = base64.b64decode(t.replace(",", "/") + "=" * (-len(t) % 4))
+        return b.decode("utf-16-be", "replace")
+    return re.sub(r"&([A-Za-z0-9+,]*)-", dec, s)
+
+
+def inbox_acct(request):
+    u = need_owner(request)
+    with db() as c:
+        mail_table(c)
+        a = c.execute("SELECT email,refresh,sent_box FROM mail_accounts WHERE user_id=?", (u["id"],)).fetchone()
+    if not a or not a["email"] or not a["refresh"]:
+        err(409, "mail_not_connected")
+    return u, a
+
+
+def inbox_run(request, fn):
+    """run fn(imap) on the owner's mailbox; one logged-in connection is kept for a few minutes and reused"""
+    import imaplib
+    u, a = inbox_acct(request)
+    with INBOX_LOCK:
+        m, last = INBOX_CONN.get(u["id"], (None, 0))
+        if m is not None and time.time() - last > 240:
+            try:
+                m.logout()
+            except Exception:
+                pass
+            m = None
+        for attempt in (0, 1):
+            try:
+                if m is None:
+                    m = imap_open(a["email"], mail_box().decrypt(a["refresh"].encode()).decode())
+                out = fn(m)
+                INBOX_CONN[u["id"]] = (m, time.time())
+                return out
+            except imaplib.IMAP4.abort:
+                m = None  # the server closed an idle connection: log in again once
+                INBOX_CONN.pop(u["id"], None)
+                if attempt:
+                    err(502, "imap_unreachable")
+            except imaplib.IMAP4.error as e:
+                INBOX_CONN.pop(u["id"], None)
+                said = e.args[0] if e.args else ""
+                said = said.decode("utf-8", "replace") if isinstance(said, bytes) else str(said)
+                if "auth" in said.lower() or "login" in said.lower() or "credential" in said.lower():
+                    err(409, "relogin")
+                print(f"inbox: {said}", flush=True)
+                err(502, "imap_error")
+            except HTTPException:
+                raise
+            except Exception as e:
+                INBOX_CONN.pop(u["id"], None)
+                print(f"inbox: {e!r}", flush=True)
+                err(502, "imap_unreachable")
+
+
+def imap_q(name):
+    """a folder name as an IMAP argument"""
+    name = str(name)
+    if name.startswith('"') and name.endswith('"'):
+        return name
+    return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def inbox_folders(m):
+    typ, rows = m.list()
+    out = []
+    for r in rows or []:
+        s = r.decode(errors="replace") if isinstance(r, bytes) else str(r)
+        mm = re.match(r'^\((?P<f>[^)]*)\)\s+(?P<d>"[^"]*"|NIL)\s+(?P<n>.+)$', s)
+        if not mm:
+            continue
+        flags, n = mm.group("f").lower(), mm.group("n").strip()
+        raw = n[1:-1].replace('\\"', '"').replace("\\\\", "\\") if n.startswith('"') else n
+        if "\\noselect" in flags or "\\nonexistent" in flags:
+            continue
+        d = mm.group("d").strip('"') if mm.group("d") != "NIL" else ""
+        label = imap_utf7_decode(raw)
+        parts = label.split(d) if d else [label]
+        if len(parts) > 1 and parts[0].upper() == "INBOX":
+            parts = parts[1:]
+        low = raw.lower()
+        special = ("inbox" if raw.upper() == "INBOX" else "sent" if "\\sent" in flags or re.search(r"(^|[./])sent( items| messages)?$", low)
+                   else "drafts" if "\\drafts" in flags or re.search(r"(^|[./])drafts?$", low)
+                   else "trash" if "\\trash" in flags or re.search(r"(^|[./])(trash|deleted( items| messages)?)$", low)
+                   else "junk" if "\\junk" in flags or re.search(r"(^|[./])(junk|spam)( e-?mail)?$", low)
+                   else "archive" if "\\archive" in flags or re.search(r"(^|[./])archive$", low) else "")
+        out.append({"name": raw, "label": "Inbox" if special == "inbox" else parts[-1], "depth": len(parts) - 1, "special": special})
+    order = {"inbox": 0, "drafts": 1, "sent": 2, "archive": 3, "junk": 4, "trash": 5, "": 6}
+    out.sort(key=lambda f: (order[f["special"]], f["name"].lower()))
+    for f in out:
+        try:
+            typ, d = m.status(imap_q(f["name"]), "(UNSEEN)")
+            f["unread"] = int(re.search(rb"UNSEEN (\d+)", d[0]).group(1)) if typ == "OK" else 0
+        except Exception:
+            f["unread"] = 0
+    return out
+
+
+def hdr_text(v):
+    from email.header import decode_header, make_header
+    try:
+        return str(make_header(decode_header(v or ""))).strip()
+    except Exception:
+        return str(v or "").strip()
+
+
+def addr_parts(v):
+    from email.utils import getaddresses
+    return [{"name": hdr_text(n), "email": a.lower()} for n, a in getaddresses([hdr_text(v)]) if a]
+
+
+def msg_date(v, internal=None):
+    from email.utils import parsedate_to_datetime
+    try:
+        return parsedate_to_datetime(v).timestamp()
+    except Exception:
+        return internal or 0
+
+
+def inbox_summaries(m, uids):
+    """the list rows for these message numbers: who, subject, date, read or not, has attachments"""
+    if not uids:
+        return []
+    typ, data = m.uid("FETCH", ",".join(uids), "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE CONTENT-TYPE)])")
+    import email as email_mod
+    import imaplib
+    rows = {}
+    for part in data or []:
+        if not isinstance(part, tuple):
+            continue
+        meta = part[0].decode(errors="replace")
+        um = re.search(r"UID (\d+)", meta)
+        if not um:
+            continue
+        h = email_mod.message_from_bytes(part[1])
+        flags = imaplib.ParseFlags(part[0]) if hasattr(imaplib, "ParseFlags") else ()
+        flags = [f.decode() if isinstance(f, bytes) else f for f in flags]
+        it = re.search(r'INTERNALDATE "([^"]+)"', meta)
+        internal = time.mktime(imaplib.Internaldate2tuple(part[0])) if it else 0
+        sz = re.search(r"RFC822.SIZE (\d+)", meta)
+        ct = (h.get("Content-Type") or "").lower()
+        rows[um.group(1)] = {"uid": um.group(1), "from": addr_parts(h.get("From")), "to": addr_parts(h.get("To")), "cc": addr_parts(h.get("Cc")),
+                             "subject": hdr_text(h.get("Subject")), "date": msg_date(h.get("Date"), internal),
+                             "seen": "\\Seen" in flags, "flagged": "\\Flagged" in flags, "answered": "\\Answered" in flags,
+                             "att": ct.startswith("multipart/mixed"), "size": int(sz.group(1)) if sz else 0}
+    return [rows[x] for x in uids if x in rows]
+
+
+def imap_search_words(q):
+    """typed search words -> an IMAP search that matches each word in the sender, recipients, subject or text"""
+    crit = []
+    for w in re.findall(r'"[^"]+"|\S+', q)[:6]:
+        w = w.strip('"').replace("\\", "").replace('"', "")
+        if not w:
+            continue
+        lit = '"' + w + '"'
+        crit.append(f"OR OR FROM {lit} TO {lit} OR SUBJECT {lit} TEXT {lit}")
+    return " ".join(crit)
+
+
+@app.get("/api/inbox/folders")
+def inbox_folders_api(request: Request):
+    return {"folders": inbox_run(request, inbox_folders)}
+
+
+@app.get("/api/inbox/unread")
+def inbox_unread(request: Request):
+    def go(m):
+        typ, d = m.status("INBOX", "(UNSEEN)")
+        return int(re.search(rb"UNSEEN (\d+)", d[0]).group(1)) if typ == "OK" else 0
+    return {"unread": inbox_run(request, go)}
+
+
+@app.get("/api/inbox/list")
+def inbox_list(request: Request, folder: str = "INBOX", page: int = 0, q: str = "", unread: int = 0):
+    page = max(0, min(int(page), 2000))
+
+    def go(m):
+        typ, _ = m.select(imap_q(folder), readonly=True)
+        if typ != "OK":
+            err(404, "no_folder")
+        crit = imap_search_words(q.strip()) if q.strip() else ""
+        if unread:
+            crit = (crit + " UNSEEN").strip()
+        crit = crit.encode("ascii", "ignore").decode().replace('""', "").strip() or "ALL"  # accented letters can't go in a plain IMAP search
+        uids = None
+        if "SORT" in m.capabilities:  # newest first by the email's date, like Outlook
+            try:
+                typ, d = m.uid("SORT", "(REVERSE DATE)", "UTF-8", crit)
+                uids = (d[0] or b"").decode().split() if typ == "OK" and d else None
+            except Exception:
+                uids = None
+        if uids is None:
+            typ, d = m.uid("SEARCH", crit)
+            uids = (d[0] or b"").decode().split() if typ == "OK" and d else []
+            uids.sort(key=int, reverse=True)
+        total = len(uids)
+        rows = inbox_summaries(m, uids[page * INBOX_PAGE:(page + 1) * INBOX_PAGE])
+        return {"total": total, "page": page, "pageSize": INBOX_PAGE, "rows": rows}
+    return inbox_run(request, go)
+
+
+def msg_fetch(m, folder, uid, peek=True):
+    if not re.fullmatch(r"\d{1,12}", str(uid)):
+        err(400, "bad_id")
+    typ, _ = m.select(imap_q(folder), readonly=peek)
+    if typ != "OK":
+        err(404, "no_folder")
+    typ, data = m.uid("FETCH", str(uid), "(FLAGS BODY.PEEK[])")
+    raw = next((p[1] for p in data or [] if isinstance(p, tuple)), None)
+    if raw is None:
+        err(404, "not_found")
+    import email as email_mod
+    from email import policy
+    return email_mod.message_from_bytes(raw, policy=policy.default)
+
+
+def msg_parts(msg):
+    """(html, text, attachments): attachments are every part that's a file (or an inline picture), numbered in order"""
+    html_body, text_body, atts = None, None, []
+    for i, p in enumerate(msg.walk()):
+        if p.is_multipart():
+            continue
+        ct = p.get_content_type()
+        disp = (p.get_content_disposition() or "").lower()
+        fn = p.get_filename()
+        if ct == "text/html" and disp != "attachment" and not fn and html_body is None:
+            try:
+                html_body = p.get_content()
+            except Exception:
+                html_body = (p.get_payload(decode=True) or b"").decode("utf-8", "replace")
+            continue
+        if ct == "text/plain" and disp != "attachment" and not fn and text_body is None:
+            try:
+                text_body = p.get_content()
+            except Exception:
+                text_body = (p.get_payload(decode=True) or b"").decode("utf-8", "replace")
+            continue
+        if ct.startswith("multipart/") or ct == "message/delivery-status":
+            continue
+        data = p.get_payload(decode=True) or b""
+        cid = (p.get("Content-ID") or "").strip("<> ")
+        name = hdr_text(fn) if fn else (("image." + ct.split("/")[-1]) if ct.startswith("image/") else ("message.eml" if ct == "message/rfc822" else "file"))
+        atts.append({"i": i, "name": re.sub(r"[\\/\r\n]", " ", name)[:150], "type": ct, "size": len(data), "cid": cid,
+                     "inline": bool(cid) and disp != "attachment" and ct.startswith("image/")})
+    return html_body, text_body, atts
+
+
+@app.get("/api/inbox/msg")
+def inbox_msg(request: Request, folder: str, uid: str):
+    def go(m):
+        msg = msg_fetch(m, folder, uid, peek=False)
+        try:
+            m.uid("STORE", uid, "+FLAGS", "(\\Seen)")  # opening it marks it read, like Outlook
+        except Exception:
+            pass
+        h, t, atts = msg_parts(msg)
+        return {"uid": uid, "folder": folder, "subject": hdr_text(msg.get("Subject")), "from": addr_parts(msg.get("From")), "to": addr_parts(msg.get("To")),
+                "cc": addr_parts(msg.get("Cc")), "replyTo": addr_parts(msg.get("Reply-To")), "date": msg_date(msg.get("Date")),
+                "messageId": (msg.get("Message-ID") or "").strip(), "references": " ".join(str(msg.get("References") or "").split()),
+                "html": h or "", "text": t or "", "atts": atts}
+    return inbox_run(request, go)
+
+
+@app.get("/api/inbox/att")
+def inbox_att(request: Request, folder: str, uid: str, i: int, dl: int = 0):
+    def go(m):
+        msg = msg_fetch(m, folder, uid)
+        for k, p in enumerate(msg.walk()):
+            if k == int(i) and not p.is_multipart():
+                fn = p.get_filename()
+                ct = p.get_content_type()
+                name = re.sub(r'[\\/\r\n"]', " ", hdr_text(fn) if fn else ("image." + ct.split("/")[-1] if ct.startswith("image/") else "file"))[:150]
+                return p.get_payload(decode=True) or b"", ct, name
+        err(404, "not_found")
+    data, ct, name = inbox_run(request, go)
+    safe = ct if re.fullmatch(r"(image/(png|jpeg|gif|webp)|application/pdf|text/plain|text/csv)", ct) else "application/octet-stream"
+    disp = "attachment" if dl or safe == "application/octet-stream" else "inline"
+    return Response(data, media_type=safe, headers={"Content-Disposition": f"{disp}; filename*=UTF-8''{urllib.parse.quote(name)}",
+                                                    "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff",
+                                                    **({} if safe == "application/pdf" else {"Content-Security-Policy": "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"})})
+
+
+@app.post("/api/inbox/flag")
+async def inbox_flag(request: Request):
+    """mark read / unread (the only change the Email tab makes to the mailbox)"""
+    b = await request.json()
+    folder, uid, seen = str(b.get("folder") or ""), str(b.get("uid") or ""), bool(b.get("seen"))
+    if not re.fullmatch(r"\d{1,12}", uid):
+        err(400, "bad_id")
+
+    def go(m):
+        typ, _ = m.select(imap_q(folder))
+        if typ != "OK":
+            err(404, "no_folder")
+        m.uid("STORE", uid, "+FLAGS" if seen else "-FLAGS", "(\\Seen)")
+        return {"ok": True}
+    return inbox_run(request, go)
+
+
+@app.get("/api/inbox/with")
+def inbox_with(request: Request, a: str, days: int = 90):
+    """emails to or from these addresses in the last `days` days, from the Inbox and Sent (for a lead's or client's Emails list)"""
+    addrs = [x.strip().lower() for x in re.split(r"[,;\s]+", a) if EMAIL_RE.match(x.strip())][:4]
+    if not addrs:
+        return {"rows": []}
+    since = (datetime.now() - timedelta(days=max(1, min(int(days), 3650)))).strftime("%d-%b-%Y")
+    _, acct = inbox_acct(request)
+
+    def go(m):
+        out = []
+        sent = (acct["sent_box"] or "INBOX.Sent").strip('"')
+        for folder in ("INBOX", sent):
+            typ, _ = m.select(imap_q(folder), readonly=True)
+            if typ != "OK":
+                continue
+            who = None
+            for x in addrs:
+                one = f'OR FROM "{x}" OR TO "{x}" CC "{x}"'
+                who = one if who is None else f"OR ({who}) ({one})"
+            typ, d = m.uid("SEARCH", f"SINCE {since} ({who})")
+            uids = (d[0] or b"").decode().split() if typ == "OK" and d else []
+            uids.sort(key=int, reverse=True)
+            for r in inbox_summaries(m, uids[:60]):
+                r["folder"] = folder
+                r["sent"] = folder != "INBOX"
+                out.append(r)
+        out.sort(key=lambda r: -r["date"])
+        return {"rows": out[:100]}
+    return inbox_run(request, go)
 
 
 # ---------- Sent history: every email sent from the database (not the attachments themselves, just their names)
