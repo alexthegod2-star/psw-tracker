@@ -907,7 +907,7 @@ async function aiLocate(pages,ask){
 
 async function add(srcBytes,fee,label,opts){
   label=label||"PSW Agency Fee";opts=opts||{};
-  if(!(fee>0)) throw new Error("Enter a fee amount greater than $0.");
+  if(!(fee>=0)) throw new Error("Enter a fee amount ($0 or more).");
   const pdfDoc=await PDFLib.PDFDocument.load(srcBytes);
   const {pages,usedOcr}=await readLines(srcBytes,opts.ocr,pdfDoc);
   let locs=locateAll(pages), ai=null;
@@ -1097,5 +1097,39 @@ async function combine(list,fee,label,opts){
   const bytes=await out.save();
   return {bytes,insured,quotes:quotes.map(({doc,...q})=>q),fee:fmt(fee),total:fmt(grand),warn:warn.join(" ")};
 }
-window.PSWFee={add,combine};
+/* ---------- read one quote for a premium finance form (GAAC): who, carrier, line, the priced lines split into premium / earned fees / financed taxes ---------- */
+async function read(bytes,opts){
+  opts=opts||{};
+  let pdfDoc; try{ pdfDoc=await PDFLib.PDFDocument.load(bytes); }catch(e){ throw new Error("Couldn't open this PDF. If it's password-protected, save an unlocked copy and try again."); }
+  const {pages,usedOcr}=await readLines(bytes,opts.ocr,pdfDoc);
+  let locs=locateAll(pages), ai=null;
+  if(!locs.length && splitMoneyText(pages)) locs=locateAll(pages);
+  if(!locs.length && wholeDollars(pages)) locs=locateAll(pages);
+  let pr=locs.length?null:annotPricing(pdfDoc);
+  if(!locs.length && !pr && opts.ask){ if(opts.onAi) opts.onAi(); ai=await aiLocate(pages,opts.ask); locs=ai.locs; }
+  if(!locs.length && !pr) throw new Error("Couldn't find the premium totals in this quote (a column of fees and taxes followed by a Total line).");
+  if(!pr) pr=quotePricing(locs.slice().sort((a,b)=>a.pageIndex-b.pageIndex||b.total.y-a.total.y)[0]);
+  const all=pages.flatMap(P=>P.lines.map(L=>L.text)), find=re=>{ for(const t of all){ const m=t.match(re); if(m) return m[1].trim(); } return ""; };
+  const insured=findField(pages,/^Primary Named Insured\s+(.+)$/i)||findField(pages,/^INSURED NAME:?\s*(.+)$/i)||findField(pages,/^NAMED INSURED:?\s*(.+)$/i)||findField(pages,/^Name Insured \(as it should appear on the policy\):?\s*(.+)$/i)||findField(pages,/^Applicant Name:?\s*(.+)$/i)||findField(pages,/^INSURED:\s*(.+)$/i)||(ai&&ai.insured)||"";
+  const carrier=find(/CARRIER:\s*(.+?)(?:\s+POLICY TERM:.*)?$/i)||guessCarrier(pages);
+  const ga=(find(/^Agency\s+(.+?)\s+(?:Underwriter|Company)\b/i)||find(/\bAGENT:\s*(.+)$/i)).replace(/[,\s]+$/,"");
+  const term=find(/POLICY TERM:?\s*(\d+)\s*Months?/i), comm=find(/COMMISSION:?\s*(\d+(?:\.\d+)?)\s*%/i);
+  const mep=find(/MINIMUM EARNED PREMIUM:?\s*(\d+(?:\.\d+)?)\s*%/i)||find(/(\d+(?:\.\d+)?)\s*%\s*MINIMUM EARNED/i);
+  let premium=0,earned=0,financed=0,pswFee=null; const prem=[],earn=[],fin=[];
+  for(const i of pr.items){
+    if(/psw agency fee|agency fee|broker fee/i.test(i.label)&&!/policy fee|company fee/i.test(i.label)){ pswFee=(pswFee||0)+i.amt; continue; }
+    if(/tax|stamp/i.test(i.label)){ financed+=i.amt; fin.push(i); }
+    else if(FEEISH.test(i.label)){ earned+=i.amt; earn.push(i); }
+    else { premium+=i.amt; prem.push(i); }
+  }
+  const r2=n=>Math.round(n*100)/100;
+  const warn=[];
+  if(pr.cols>1) warn.push("The quote shows "+pr.cols+" price columns; the first one was used.");
+  if(usedOcr) warn.push("The quote's text was read from the page image.");
+  if(ai) warn.push("Claude picked the price lines on this quote.");
+  const sum=r2(pr.items.reduce((a,i)=>a+i.amt,0)); if(Math.abs(sum-pr.total)>0.01) warn.push("The quote's lines add up to "+fmt(sum)+", not its "+fmt(pr.total)+" total.");
+  return {insured,carrier,ga,lob:guessLob(pages,pr.items),term,comm,mep,premium:r2(premium),earned:r2(earned),financed:r2(financed),pswFee:pswFee==null?null:r2(pswFee),
+    total:pr.total,prem,earn,fin,warn:warn.join(" ")};
+}
+window.PSWFee={add,combine,read};
 })();
