@@ -561,6 +561,14 @@ def me(request: Request):
             "owner": u["username"] in PANEL_OWNERS and not bearer(request), "secrets": can_secrets(u), "delete": may_delete(u), "pay": can_pay(u), "unlock": can_unlock(u) and not bearer(request)}
 
 
+@app.get("/api/owner/taxes")
+def owner_taxes(request: Request):
+    """the owner's tax bookkeeping links (PSW Taxes tab): only the owner gets them"""
+    need_owner(request)
+    return {"sheet": os.environ.get("PSW_TAXES_SHEET", "https://claude.ai/artifact/R9md2Hr7LxMaAC7SbVfXb2"),
+            "ledger": os.environ.get("PSW_TAXES_LEDGER", "https://claude.ai/artifact/WMWc2vzZJjLjA4vjgT1Cce")}
+
+
 @app.get("/api/auth/profiles")
 def profiles(request: Request, ids: str = ""):
     need_user(request)
